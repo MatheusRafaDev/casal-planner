@@ -46,12 +46,12 @@ export const usuarioService = {
         metaGlobalEnxoval: dto.metaGlobalEnxoval,
       },
     }),
-  atualizarPerfil: (dto: Partial<Usuario>) =>
+  atualizarPerfil: (dto: Partial<Usuario> & { removerDataNascimento?: boolean }) =>
     api<Usuario>("/api/usuario/perfil", { method: "PUT", body: dto }),
   atualizarPerfilCasal: (
     id: string,
     pessoa: 1 | 2,
-    dto: { nome?: string; dataNascimento?: string | null },
+    dto: { nome?: string; dataNascimento?: string | null; removerDataNascimento?: boolean },
   ) =>
     api<Usuario>(`/api/usuario/perfil-casal/${id}`, {
       method: "PUT",
@@ -60,10 +60,12 @@ export const usuarioService = {
           ? {
               nomeCompletoPessoa2: dto.nome,
               dataNascimentoPessoa2: dto.dataNascimento,
+              removerDataNascimentoPessoa2: dto.removerDataNascimento ?? false,
             }
           : {
               nomeCompletoPessoa1: dto.nome,
               dataNascimentoPessoa1: dto.dataNascimento,
+              removerDataNascimentoPessoa1: dto.removerDataNascimento ?? false,
             },
     }),
   toggleModoEscuro: (id: string, modoEscuro: boolean) =>

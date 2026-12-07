@@ -14,56 +14,64 @@ interface UsePwaReturn {
   triggerInstall: () => Promise<"accepted" | "dismissed" | null>;
 }
 
+let sharedInstallPrompt: BeforeInstallPromptEvent | null = null;
+const promptListeners = new Set<(e: BeforeInstallPromptEvent | null) => void>();
+let pwaListenersBound = false;
+
+function ensureGlobalPwaListeners() {
+  if (typeof window === "undefined" || pwaListenersBound) return;
+  pwaListenersBound = true;
+
+  window.addEventListener("beforeinstallprompt", (e: Event) => {
+    e.preventDefault();
+    sharedInstallPrompt = e as BeforeInstallPromptEvent;
+    promptListeners.forEach((fn) => fn(sharedInstallPrompt));
+  });
+
+  window.addEventListener("appinstalled", () => {
+    sharedInstallPrompt = null;
+    promptListeners.forEach((fn) => fn(null));
+  });
+}
+
 export function usePwa(): UsePwaReturn {
   const [isInstalled, setIsInstalled] = useState(false);
-  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(
+    () => sharedInstallPrompt,
+  );
 
   useEffect(() => {
-    // Detectar se já está rodando como PWA instalado
+    ensureGlobalPwaListeners();
+
     const mql = window.matchMedia("(display-mode: standalone)");
     setIsInstalled(mql.matches || (navigator as { standalone?: boolean }).standalone === true);
     const handleChange = (e: MediaQueryListEvent) => setIsInstalled(e.matches);
     mql.addEventListener("change", handleChange);
 
-    // Capturar o evento de instalação
-    const handleBeforeInstall = (e: Event) => {
-      e.preventDefault();
-      setInstallPrompt(e as BeforeInstallPromptEvent);
+    const onPromptChange = (promptEvent: BeforeInstallPromptEvent | null) => {
+      setInstallPrompt(promptEvent);
+      if (promptEvent === null && mql.matches) {
+        setIsInstalled(true);
+      }
     };
-    window.addEventListener("beforeinstallprompt", handleBeforeInstall);
-
-    // Detectar quando o usuário conclui a instalação
-    const handleAppInstalled = () => {
-      setInstallPrompt(null);
-      setIsInstalled(true);
-    };
-    window.addEventListener("appinstalled", handleAppInstalled);
-
-    // Registrar o service worker (client-only — nunca durante SSR)
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker
-        .register("/sw.js", { scope: "/" })
-        .then((reg) => {
-          reg.update();
-          console.log("[PWA] Service Worker registrado e atualizado:", reg.scope);
-        })
-        .catch((err) => {
-          console.warn("[PWA] Falha ao registrar Service Worker:", err);
-        });
-    }
+    promptListeners.add(onPromptChange);
+    setInstallPrompt(sharedInstallPrompt);
 
     return () => {
       mql.removeEventListener("change", handleChange);
-      window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
-      window.removeEventListener("appinstalled", handleAppInstalled);
+      promptListeners.delete(onPromptChange);
     };
   }, []);
 
   const triggerInstall = async (): Promise<"accepted" | "dismissed" | null> => {
-    if (!installPrompt) return null;
-    await installPrompt.prompt();
-    const { outcome } = await installPrompt.userChoice;
-    if (outcome === "accepted") setInstallPrompt(null);
+    const prompt = installPrompt ?? sharedInstallPrompt;
+    if (!prompt) return null;
+    await prompt.prompt();
+    const { outcome } = await prompt.userChoice;
+    if (outcome === "accepted") {
+      sharedInstallPrompt = null;
+      promptListeners.forEach((fn) => fn(null));
+    }
     return outcome;
   };
 

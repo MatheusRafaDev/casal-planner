@@ -320,6 +320,10 @@ function PlanejamentoPage() {
     onMutate: async ({ id, comprado }) => {
       await qc.cancelQueries({ queryKey: ["itens-paginado"] });
       await qc.cancelQueries({ queryKey: ["itens"] });
+      const prevPaginado = qc.getQueriesData({ queryKey: ["itens-paginado"] });
+      const prevItens = qc.getQueryData<Item[]>(["itens"]);
+      const agora = new Date();
+      const dataHojeLocal = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, "0")}-${String(agora.getDate()).padStart(2, "0")}T12:00:00Z`;
       qc.setQueriesData({ queryKey: ["itens-paginado"] }, (old: unknown) => {
         if (!old || typeof old !== "object") return old;
         const data = old as { pages: Array<{ items: Item[] }> };
@@ -332,7 +336,7 @@ function PlanejamentoPage() {
                 ? {
                     ...i,
                     comprado,
-                    dataCompra: comprado ? i.dataCompra || new Date().toISOString() : null,
+                    dataCompra: comprado ? i.dataCompra || dataHojeLocal : null,
                   }
                 : i,
             ),
@@ -346,13 +350,22 @@ function PlanejamentoPage() {
             ? {
                 ...i,
                 comprado,
-                dataCompra: comprado ? i.dataCompra || new Date().toISOString() : null,
+                dataCompra: comprado ? i.dataCompra || dataHojeLocal : null,
               }
             : i,
         );
       });
+      return { prevPaginado, prevItens };
     },
-    onError: () => {
+    onError: (_err, _vars, ctx) => {
+      if (ctx?.prevPaginado) {
+        for (const [key, data] of ctx.prevPaginado) {
+          qc.setQueryData(key, data);
+        }
+      }
+      if (ctx?.prevItens !== undefined) {
+        qc.setQueryData(["itens"], ctx.prevItens);
+      }
       toast.error("Erro ao atualizar item");
     },
     onSettled: () => {

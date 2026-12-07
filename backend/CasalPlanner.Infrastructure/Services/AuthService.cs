@@ -425,7 +425,9 @@ namespace CasalPlanner.Infrastructure.Services
         {
             var update = Builders<Usuario>.Update
                 .Set(u => u.ResetToken, token)
-                .Set(u => u.ResetTokenExpiresAt, expiresAt);
+                .Set(u => u.ResetTokenExpiresAt, expiresAt)
+                .Unset(u => u.ResetCode)
+                .Unset(u => u.ResetCodeExpiresAt);
 
             var result = await _context.Usuarios.UpdateOneAsync(
                 u => u.Id == usuarioId && u.TipoConta == TipoConta.Individual,
@@ -467,7 +469,9 @@ namespace CasalPlanner.Infrastructure.Services
             var senhaHash = BCrypt.Net.BCrypt.HashPassword(novaSenha, workFactor: 12);
             
             var update = Builders<Usuario>.Update
-                .Set(u => u.SenhaHash, senhaHash);
+                .Set(u => u.SenhaHash, senhaHash)
+                .Set(u => u.RefreshToken, null)
+                .Set(u => u.RefreshTokenExpiraEm, null);
 
             var result = await _context.Usuarios.UpdateOneAsync(
                 u => u.Id == usuarioId && u.TipoConta == TipoConta.Individual,
@@ -541,9 +545,8 @@ namespace CasalPlanner.Infrastructure.Services
             return await _context.Usuarios
                 .Find(u => u.TipoConta == TipoConta.Casal &&
                           u.CasalInfo != null &&
-                          (u.CasalInfo.EmailPessoa1 == emailNormalizado || u.CasalInfo.EmailPessoa2 == emailNormalizado) &&
-                          ((u.CasalInfo.ResetCodePessoa1 == codigo && u.CasalInfo.ResetCodeExpiresAtPessoa1 > DateTime.UtcNow) ||
-                           (u.CasalInfo.ResetCodePessoa2 == codigo && u.CasalInfo.ResetCodeExpiresAtPessoa2 > DateTime.UtcNow)))
+                          ((u.CasalInfo.EmailPessoa1 == emailNormalizado && u.CasalInfo.ResetCodePessoa1 == codigo && u.CasalInfo.ResetCodeExpiresAtPessoa1 > DateTime.UtcNow) ||
+                           (u.CasalInfo.EmailPessoa2 == emailNormalizado && u.CasalInfo.ResetCodePessoa2 == codigo && u.CasalInfo.ResetCodeExpiresAtPessoa2 > DateTime.UtcNow)))
                 .FirstOrDefaultAsync();
         }
 
@@ -593,13 +596,17 @@ namespace CasalPlanner.Infrastructure.Services
             {
                 update = Builders<Usuario>.Update
                     .Set(u => u.CasalInfo!.ResetTokenPessoa1, token)
-                    .Set(u => u.CasalInfo!.ResetTokenExpiresAtPessoa1, expiresAt);
+                    .Set(u => u.CasalInfo!.ResetTokenExpiresAtPessoa1, expiresAt)
+                    .Unset(u => u.CasalInfo!.ResetCodePessoa1)
+                    .Unset(u => u.CasalInfo!.ResetCodeExpiresAtPessoa1);
             }
             else if (pessoa == "pessoa2")
             {
                 update = Builders<Usuario>.Update
                     .Set(u => u.CasalInfo!.ResetTokenPessoa2, token)
-                    .Set(u => u.CasalInfo!.ResetTokenExpiresAtPessoa2, expiresAt);
+                    .Set(u => u.CasalInfo!.ResetTokenExpiresAtPessoa2, expiresAt)
+                    .Unset(u => u.CasalInfo!.ResetCodePessoa2)
+                    .Unset(u => u.CasalInfo!.ResetCodeExpiresAtPessoa2);
             }
             else
             {
@@ -671,12 +678,16 @@ namespace CasalPlanner.Infrastructure.Services
             if (pessoa == "pessoa1")
             {
                 update = Builders<Usuario>.Update
-                    .Set(u => u.CasalInfo!.SenhaHashPessoa1, senhaHash);
+                    .Set(u => u.CasalInfo!.SenhaHashPessoa1, senhaHash)
+                    .Set(u => u.CasalInfo!.RefreshTokenPessoa1, null)
+                    .Set(u => u.CasalInfo!.RefreshTokenExpiraEmPessoa1, null);
             }
             else if (pessoa == "pessoa2")
             {
                 update = Builders<Usuario>.Update
-                    .Set(u => u.CasalInfo!.SenhaHashPessoa2, senhaHash);
+                    .Set(u => u.CasalInfo!.SenhaHashPessoa2, senhaHash)
+                    .Set(u => u.CasalInfo!.RefreshTokenPessoa2, null)
+                    .Set(u => u.CasalInfo!.RefreshTokenExpiraEmPessoa2, null);
             }
             else
             {

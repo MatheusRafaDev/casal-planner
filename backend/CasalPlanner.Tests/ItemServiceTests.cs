@@ -98,7 +98,7 @@ public class ItemServiceTests
     {
         // Arrange
         _itemRepositoryMock.Setup(r => r.UpdateCompradoAsync("item1", "user1", true))
-            .ReturnsAsync((Item)null);
+            .ReturnsAsync((Item?)null);
 
         // Act
         var result = await _service.AtualizarComprado("item1", true, "user1", "teste@teste.com");

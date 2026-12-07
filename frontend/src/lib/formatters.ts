@@ -72,10 +72,23 @@ export const brToIsoDate = (v: string) => {
 
 /**
  * Converte qualquer string (TUDO MAIÚSCULO, tudo minúsculo, ou mista)
- * para Title Case (primeira letra de cada palavra em maiúscula).
- * Ex.: "GELADEIRA BRASTEMP" → "Geladeira Brastemp"
+ * para Title Case (primeira letra de cada palavra em maiúscula, preservando acentos).
+ * Ex.: "GELADEIRA BRASTEMP" → "Geladeira Brastemp", "FOGÃO ELÉTRICO" → "Fogão Elétrico"
  */
 export const toTitleCase = (str: string | null | undefined): string => {
   if (!str) return "";
-  return str.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+  return str
+    .toLowerCase()
+    .replace(/(^|[\s\-/(])(\p{L})/gu, (_, sep: string, ch: string) => sep + ch.toUpperCase());
+};
+
+/** Valida os mesmos requisitos de senha forte do backend (mín. 8 chars, maiúscula, minúscula, dígito e símbolo). */
+export const validarSenhaForte = (senha: string): string | null => {
+  if (!senha || senha.length < 8) {
+    return "A senha deve ter no mínimo 8 caracteres.";
+  }
+  if (!/(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).+/.test(senha)) {
+    return "A senha deve conter letra maiúscula, minúscula, número e caractere especial.";
+  }
+  return null;
 };

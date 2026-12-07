@@ -347,6 +347,23 @@ if (builder.Environment.IsDevelopment())
 // ===== BUILD =====
 var app = builder.Build();
 
+// Configure trusted proxies for X-Forwarded-For / X-Forwarded-Proto before logging,
+// rate limiting, HTTPS redirection, or exception handling.
+if (!app.Environment.IsDevelopment())
+{
+    var forwardLimit = int.TryParse(Environment.GetEnvironmentVariable("FORWARDED_HEADERS_LIMIT"), out var fl) && fl > 0
+        ? fl
+        : 1;
+    var forwardedOptions = new ForwardedHeadersOptions
+    {
+        ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
+        ForwardLimit = forwardLimit
+    };
+    forwardedOptions.KnownNetworks.Clear();
+    forwardedOptions.KnownProxies.Clear();
+    app.UseForwardedHeaders(forwardedOptions);
+}
+
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseSerilogRequestLogging();
 
@@ -375,21 +392,6 @@ app.Use(async (context, next) =>
 });
 
 // ===== PIPELINE =====
-// Configure trusted proxies for X-Forwarded-For header (prevents IP spoofing)
-// This must be the first middleware before UseHttpsRedirection
-if (!app.Environment.IsDevelopment())
-{
-    var forwardedOptions = new ForwardedHeadersOptions
-    {
-        ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
-        ForwardLimit = null // Permite que a infraestrutura gerencie a cadeia completa
-    };
-    // Limpa as redes conhecidas para confiar no proxy à frente (ex: Docker/Nginx ou provedor cloud)
-    forwardedOptions.KnownNetworks.Clear();
-    forwardedOptions.KnownProxies.Clear();
-    app.UseForwardedHeaders(forwardedOptions);
-}
-
 if (!app.Environment.IsDevelopment())
     app.UseHttpsRedirection();
 else
@@ -402,12 +404,31 @@ app.Use(async (context, next) =>
     if (HttpMethods.IsPost(context.Request.Method) || HttpMethods.IsPut(context.Request.Method) || HttpMethods.IsPatch(context.Request.Method) || HttpMethods.IsDelete(context.Request.Method))
     {
         var origin = context.Request.Headers.Origin.ToString();
+        var referer = context.Request.Headers.Referer.ToString();
         var hasSessionCookie = context.Request.Cookies.ContainsKey("cp_token") || context.Request.Cookies.ContainsKey("cp_refresh_token");
-        if (hasSessionCookie && !string.IsNullOrEmpty(origin) && !allowedOriginsList.Contains(origin, StringComparer.OrdinalIgnoreCase))
+        if (hasSessionCookie)
         {
-            context.Response.StatusCode = StatusCodes.Status403Forbidden;
-            await context.Response.WriteAsJsonAsync(new { message = "Origem não permitida." });
-            return;
+            if (!string.IsNullOrEmpty(origin))
+            {
+                if (!allowedOriginsList.Contains(origin, StringComparer.OrdinalIgnoreCase))
+                {
+                    context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    await context.Response.WriteAsJsonAsync(new { message = "Origem não permitida." });
+                    return;
+                }
+            }
+            else if (!string.IsNullOrEmpty(referer))
+            {
+                var refererOrigin = Uri.TryCreate(referer, UriKind.Absolute, out var refUri)
+                    ? $"{refUri.Scheme}://{refUri.Authority}"
+                    : string.Empty;
+                if (string.IsNullOrEmpty(refererOrigin) || !allowedOriginsList.Contains(refererOrigin, StringComparer.OrdinalIgnoreCase))
+                {
+                    context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    await context.Response.WriteAsJsonAsync(new { message = "Origem não permitida." });
+                    return;
+                }
+            }
         }
     }
 
@@ -447,10 +468,9 @@ try
     if (app.Environment.IsDevelopment())
     {
         await dbContext.SeedDataAsync();
+        await dbContext.VerificarUsuarioCasal();
         Console.WriteLine("🌱 Seed executado (dev)");
     }
-
-    await dbContext.VerificarUsuarioCasal();
 
     await dbContext.Itens.Indexes.CreateManyAsync(new[]
     {

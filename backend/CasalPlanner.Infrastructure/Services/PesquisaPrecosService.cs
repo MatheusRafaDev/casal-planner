@@ -65,9 +65,12 @@ public class PesquisaPrecosService : IPesquisaPrecosService
             .Take(25)
             .ToList();
 
-        var cacheOptions = new MemoryCacheEntryOptions()
-            .SetSlidingExpiration(TimeSpan.FromMinutes(_options.CacheExpirationMinutes));
-        _cache.Set(cacheKey, ordenados, cacheOptions);
+        if (ordenados.Count > 0)
+        {
+            var cacheOptions = new MemoryCacheEntryOptions()
+                .SetSlidingExpiration(TimeSpan.FromMinutes(_options.CacheExpirationMinutes));
+            _cache.Set(cacheKey, ordenados, cacheOptions);
+        }
 
         sw.Stop();
         _logger.LogInformation("Pesquisa finalizada em {Ms}ms. {Total} produtos retornados.",

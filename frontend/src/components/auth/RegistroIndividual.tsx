@@ -6,15 +6,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { usuarioService } from "@/services/usuario";
-import { ApiError } from "@/lib/api";
-import { useAuth } from "@/lib/auth-context";
-import { maskDate, brToIsoDate } from "@/lib/formatters";
+import { ApiError, resetSessionExpired } from "@/lib/api";
+import { normalizarUsuario, useAuth } from "@/lib/auth-context";
+import { maskDate, brToIsoDate, validarSenhaForte } from "@/lib/formatters";
 import { CurrencyInput } from "@/components/ui/currency-input";
 
 export function RegistroIndividual({ returnUrl }: { returnUrl?: string }) {
   const navigate = useNavigate();
   const router = useRouter();
-  const { refresh } = useAuth();
+  const { setUsuario, refresh } = useAuth();
   const [form, setForm] = useState({
     nomeCompleto: "",
     email: "",
@@ -27,6 +27,11 @@ export function RegistroIndividual({ returnUrl }: { returnUrl?: string }) {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    const erroSenha = validarSenhaForte(form.senha);
+    if (erroSenha) {
+      toast.error(erroSenha);
+      return;
+    }
     setLoading(true);
     try {
       const dataFormatada = brToIsoDate(form.dataNascimento);
@@ -36,6 +41,7 @@ export function RegistroIndividual({ returnUrl }: { returnUrl?: string }) {
         return;
       }
 
+      resetSessionExpired();
       const res = await usuarioService.registrarIndividual({
         nomeCompleto: form.nomeCompleto,
         email: form.email,
@@ -43,7 +49,11 @@ export function RegistroIndividual({ returnUrl }: { returnUrl?: string }) {
         dataNascimento: dataFormatada ?? undefined,
         metaGlobalEnxoval: form.metaGlobalEnxoval ? Number(form.metaGlobalEnxoval) : undefined,
       });
-      await refresh();
+      if (res?.usuario) {
+        setUsuario(normalizarUsuario(res.usuario));
+      } else {
+        await refresh();
+      }
       toast.success("Conta criada! Bem-vindo(a).");
       if (returnUrl && returnUrl.startsWith("/") && !returnUrl.startsWith("//")) {
         router.history.push(returnUrl);
@@ -94,9 +104,9 @@ export function RegistroIndividual({ returnUrl }: { returnUrl?: string }) {
             <Input
               type={mostrarSenha ? "text" : "password"}
               required
-              minLength={6}
+              minLength={8}
               className="pl-9 pr-9 h-10 text-sm"
-              placeholder="Mín. 6 dígitos"
+              placeholder="Mín. 8 (Aa, 1, @)"
               value={form.senha}
               onChange={(e) => setForm({ ...form, senha: e.target.value })}
             />

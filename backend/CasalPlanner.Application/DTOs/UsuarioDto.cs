@@ -58,6 +58,7 @@ namespace CasalPlanner.Application.DTOs
 
         [DataType(DataType.Date)]
         public DateTime? DataNascimento { get; set; }
+        public bool RemoverDataNascimento { get; set; }
 
         [Range(0, 9999999.99)]
         public decimal? MetaGlobalEnxoval { get; set; }
@@ -80,12 +81,14 @@ namespace CasalPlanner.Application.DTOs
 
         [DataType(DataType.Date)]
         public DateTime? DataNascimentoPessoa1 { get; set; }
+        public bool RemoverDataNascimentoPessoa1 { get; set; }
 
         [StringLength(100, MinimumLength = 3)]
         public string? NomeCompletoPessoa2 { get; set; }
 
         [DataType(DataType.Date)]
         public DateTime? DataNascimentoPessoa2 { get; set; }
+        public bool RemoverDataNascimentoPessoa2 { get; set; }
 
         [Range(0, 9999999.99)]
         public decimal? MetaGlobalEnxoval { get; set; }

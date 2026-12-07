@@ -67,7 +67,11 @@ export function calcularStatusParcelas(
   const valorTotalComJuros = vParcela * parcelasTotal;
 
   // Se for compra à vista (1 parcela), presente/ganho ou vale refeição
-  if (parcelasTotal <= 1 || item.origem === "ganho" || item.pagamento === "vr") {
+  if (
+    parcelasTotal <= 1 ||
+    ["ganho", "presente", "prometido"].includes(item.origem ?? "") ||
+    item.pagamento === "vr"
+  ) {
     const quitado = !!item.comprado;
     return {
       parcelasTotal,

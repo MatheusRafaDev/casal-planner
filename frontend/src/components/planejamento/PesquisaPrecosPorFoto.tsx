@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Camera,
   Loader2,
@@ -107,6 +107,17 @@ export function PesquisaPrecosPorFoto({ disabled = false, onResultado, onFalha }
   const [etapaTexto, setEtapaTexto] = useState("");
   const [resultado, setResultado] = useState<AnaliseFotoPreco | null>(null);
   const [erroMsg, setErroMsg] = useState("");
+  const previewRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    previewRef.current = preview;
+  }, [preview]);
+
+  useEffect(() => {
+    return () => {
+      if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+    };
+  }, []);
 
   const handleFile = async (file?: File) => {
     if (!file) return;
@@ -116,6 +127,7 @@ export function PesquisaPrecosPorFoto({ disabled = false, onResultado, onFalha }
       return;
     }
 
+    if (preview) URL.revokeObjectURL(preview);
     const objectUrl = URL.createObjectURL(file);
     setPreview(objectUrl);
     setEstado("processing");
@@ -150,6 +162,7 @@ export function PesquisaPrecosPorFoto({ disabled = false, onResultado, onFalha }
   };
 
   const resetar = () => {
+    if (preview) URL.revokeObjectURL(preview);
     setEstado("idle");
     setPreview(null);
     setResultado(null);

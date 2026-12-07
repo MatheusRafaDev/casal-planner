@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Mail, KeyRound, Lock, ArrowLeft, Eye, EyeOff } from "lucide-react";
@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { recuperarSenhaService } from "@/services/recuperar-senha";
 import { ApiError } from "@/lib/api";
+import { validarSenhaForte } from "@/lib/formatters";
 
 type Passo = 1 | 2 | 3;
 
@@ -27,6 +28,16 @@ export function WizardRecuperarSenha({ initialEmail = "", startStep = 1 }: Wizar
   const [loading, setLoading] = useState(false);
   const [mostrarSenha, setMostrarSenha] = useState(false);
   const [mostrarConfirma, setMostrarConfirma] = useState(false);
+
+  useEffect(() => {
+    if (initialEmail) {
+      setEmail((prev) => prev || initialEmail);
+    }
+  }, [initialEmail]);
+
+  useEffect(() => {
+    setPasso(startStep);
+  }, [startStep]);
 
   async function enviarCodigo(e: React.FormEvent) {
     e.preventDefault();
@@ -58,6 +69,11 @@ export function WizardRecuperarSenha({ initialEmail = "", startStep = 1 }: Wizar
 
   async function redefinir(e: React.FormEvent) {
     e.preventDefault();
+    const erroSenha = validarSenhaForte(novaSenha);
+    if (erroSenha) {
+      toast.error(erroSenha);
+      return;
+    }
     if (novaSenha !== confirma) {
       toast.error("As senhas não conferem");
       return;
@@ -185,7 +201,10 @@ export function WizardRecuperarSenha({ initialEmail = "", startStep = 1 }: Wizar
         >
           <div className="flex items-start gap-3 p-3 rounded-lg bg-muted/30 text-sm text-muted-foreground">
             <Lock className="h-5 w-5 text-primary mt-0.5 shrink-0" />
-            <p>Crie uma nova senha segura. Ela deve ter pelo menos 6 caracteres.</p>
+            <p>
+              Crie uma senha segura: mínimo de 8 caracteres com maiúscula, minúscula, número e
+              caractere especial.
+            </p>
           </div>
           <div className="space-y-2">
             <Label>Nova senha</Label>
@@ -193,7 +212,7 @@ export function WizardRecuperarSenha({ initialEmail = "", startStep = 1 }: Wizar
               <Input
                 type={mostrarSenha ? "text" : "password"}
                 required
-                minLength={6}
+                minLength={8}
                 className="pr-10"
                 value={novaSenha}
                 onChange={(e) => setNovaSenha(e.target.value)}
@@ -215,7 +234,7 @@ export function WizardRecuperarSenha({ initialEmail = "", startStep = 1 }: Wizar
               <Input
                 type={mostrarConfirma ? "text" : "password"}
                 required
-                minLength={6}
+                minLength={8}
                 className="pr-10"
                 value={confirma}
                 onChange={(e) => setConfirma(e.target.value)}

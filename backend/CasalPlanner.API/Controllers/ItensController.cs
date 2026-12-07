@@ -75,6 +75,9 @@ namespace CasalPlanner.API.Controllers
             var usuarioId = GetUsuarioId();
             var email = GetUsuarioEmailAutenticado();
 
+            // Impede que o cliente forneça publicId arbitrário de outro usuário
+            dto.FotoPublicId = null;
+
             if (string.IsNullOrWhiteSpace(dto.IdempotencyKey))
             {
                 dto.IdempotencyKey = Request.Headers["X-Idempotency-Key"].FirstOrDefault()
@@ -99,22 +102,29 @@ namespace CasalPlanner.API.Controllers
             var usuarioId = GetUsuarioId();
             var email = GetUsuarioEmailAutenticado();
 
+            // Impede que o cliente sobrescreva ou remova publicId arbitrário
+            dto.FotoPublicId = null;
+
+            var itemAtual = await _itemService.GetItemById(id, usuarioId);
+            if (itemAtual == null) return NotFound();
+
+            string? oldPublicIdToDelete = null;
             if (fotoFile != null && fotoFile.Length > 0)
             {
-                // Delete old image if there is one
-                var itemAtual = await _itemService.GetItemById(id, usuarioId);
-                if (itemAtual != null && !string.IsNullOrEmpty(itemAtual.FotoPublicId))
-                {
-                    await _cloudinaryService.DeleteImageAsync(itemAtual.FotoPublicId);
-                }
-
                 var (url, publicId) = await _cloudinaryService.UploadImageAsync(fotoFile);
                 dto.FotoUrl = url;
                 dto.FotoPublicId = publicId;
+                oldPublicIdToDelete = itemAtual.FotoPublicId;
             }
 
             var item = await _itemService.AtualizarItem(id, dto, usuarioId, email);
             if (item == null) return NotFound();
+
+            if (!string.IsNullOrEmpty(oldPublicIdToDelete))
+            {
+                await _cloudinaryService.DeleteImageAsync(oldPublicIdToDelete);
+            }
+
             return Ok(item);
         }
 

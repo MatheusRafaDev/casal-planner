@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { maskBRL, parseBRL } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
@@ -41,15 +41,15 @@ export function CurrencyInput({
   // Guarda o ref para sincronizar quando o value externo mudar significativamente
   const lastExternalValue = useRef<number | null>(null);
 
-  // Sincroniza quando o pai força um novo valor numérico
-  const numValue = Number(value);
-  if (!isNaN(numValue) && numValue !== lastExternalValue.current) {
+  // Sincroniza quando o pai força um novo valor numérico sem mutar estado durante o render
+  useEffect(() => {
+    const numValue = Number(value);
+    if (isNaN(numValue) || numValue === lastExternalValue.current) return;
     lastExternalValue.current = numValue;
     const centavos = numValue === 0 ? "" : String(Math.round(numValue * 100));
     const newMask = centavos ? maskBRL(centavos) : "";
-    // Só re-seta se diferente (evita loop)
-    if (newMask !== masked) setMasked(newMask);
-  }
+    setMasked((prev) => (prev === newMask ? prev : newMask));
+  }, [value]);
 
   const handleChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using CasalPlanner.Application.DTOs;
+using CasalPlanner.Application.Helpers;
 using CasalPlanner.Application.Interfaces;
 using HtmlAgilityPack;
 
@@ -29,6 +30,12 @@ public class ExtratorLinkService : IExtratorLinkService
 
     public async Task<ProdutoDto?> ExtrairAsync(string url, CancellationToken cancellationToken = default)
     {
+        if (!await UrlSecurityHelper.IsSafePublicHttpUrlAsync(url, ct: cancellationToken))
+        {
+            _logger.LogWarning("URL bloqueada na extração de link por segurança (SSRF/inválida): {Url}", url);
+            return null;
+        }
+
         // Estratégia 1: Requisição direta com headers realistas
         var produto = await TentarExtrairDiretoAsync(url, cancellationToken);
         if (produto is not null) return produto;
@@ -125,7 +132,7 @@ public class ExtratorLinkService : IExtratorLinkService
                 return null;
             }
 
-            var proxyUrl = $"http://api.scrape.do/?token={token}&url={Uri.EscapeDataString(url)}";
+            var proxyUrl = $"https://api.scrape.do/?token={token}&url={Uri.EscapeDataString(url)}";
 
             var req = new HttpRequestMessage(HttpMethod.Get, proxyUrl);
             
@@ -282,15 +289,18 @@ public class ExtratorLinkService : IExtratorLinkService
     // ─── Helpers ──────────────────────────────────────────────────────────────
 
     private static string? GetMetaContent(HtmlDocument doc, string propertyName)
-        => doc.DocumentNode
+    {
+        var value = doc.DocumentNode
             .SelectSingleNode($"//meta[@property='{propertyName}' or @name='{propertyName}']")
-            ?.GetAttributeValue("content", null);
+            ?.GetAttributeValue("content", string.Empty);
+        return string.IsNullOrEmpty(value) ? null : value;
+    }
 
     private static string ExtrairDominio(string url)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return "Link Direto";
         var host = uri.Host.Replace("www.", "").Split('.')[0];
-        return char.ToUpper(host[0]) + host[1..];
+        return string.IsNullOrEmpty(host) ? "Link Direto" : char.ToUpper(host[0]) + host[1..];
     }
 
     private static bool TryParsePrice(string priceStr, out decimal price)

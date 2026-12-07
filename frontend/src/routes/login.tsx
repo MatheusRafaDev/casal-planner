@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { createFileRoute, Link, useNavigate, useRouter, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { ArrowRight, Heart, User as UserIcon } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { LoginForm } from "@/components/auth/LoginForm";
@@ -12,20 +12,6 @@ import { BRAND_CONFIG } from "@/design-system";
 
 export const Route = createFileRoute("/login")({
   ssr: false,
-  beforeLoad: ({ search }) => {
-    if (typeof window !== "undefined") {
-      try {
-        if (hasSessionHint()) {
-          const target = (search as { returnUrl?: string })?.returnUrl;
-          const destination =
-            target && target.startsWith("/") && !target.startsWith("//") ? target : "/inicio";
-          throw redirect({ to: destination, replace: true });
-        }
-      } catch (err) {
-        throw err;
-      }
-    }
-  },
   validateSearch: (
     search: Record<string, unknown>,
   ): { registrar?: number; returnUrl?: string; tipo?: "casal" | "individual" } => {
@@ -57,7 +43,7 @@ function LoginPage() {
   const navigate = useNavigate();
   const router = useRouter();
 
-  const shouldRedirect = isAuthenticated || hasSessionHint();
+  const shouldRedirect = isAuthenticated || (loading && hasSessionHint());
 
   useEffect(() => {
     if (registrar === 1) {
@@ -66,14 +52,14 @@ function LoginPage() {
   }, [registrar]);
 
   useEffect(() => {
-    if (shouldRedirect) {
+    if (isAuthenticated) {
       if (returnUrl && returnUrl.startsWith("/") && !returnUrl.startsWith("//")) {
         router.history.push(returnUrl);
       } else {
         navigate({ to: "/inicio", replace: true });
       }
     }
-  }, [shouldRedirect, navigate, router.history, returnUrl]);
+  }, [isAuthenticated, navigate, router.history, returnUrl]);
 
   if (shouldRedirect) {
     return (

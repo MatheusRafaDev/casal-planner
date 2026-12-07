@@ -5,7 +5,6 @@ import { authService } from "@/services/auth";
 import { resumoService } from "@/services/resumo";
 import { categoriasService } from "@/services/categorias";
 import { itensService } from "@/services/itens";
-import { clearAppData } from "@/lib/clear-app-data";
 import { ApiError, resetSessionExpired } from "@/lib/api";
 import type { Usuario } from "@/services/types";
 
@@ -116,7 +115,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const preaquecerQueries = useCallback(() => {
     // Pré-carrega no React Query em paralelo com o pré-aquecimento do Redis
-    qc.prefetchQuery({ queryKey: ["resumo"], queryFn: () => resumoService.obter() });
+    qc.prefetchQuery({ queryKey: ["resumo"], queryFn: () => resumoService.obterAdaptado() });
     qc.prefetchQuery({ queryKey: ["categorias"], queryFn: () => categoriasService.listar() });
     qc.prefetchInfiniteQuery({
       queryKey: ["itens-paginado", "tudo", "", "todos", "todos", "todos"],
@@ -159,12 +158,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         status === 401 ||
         status === 403;
 
-      if (isAuthError) {
+      if (isAuthError || !cached) {
         setUsuarioState(null);
         setCachedUser(null);
-        qc.clear();
+        if (isAuthError) qc.clear();
       } else {
-        // Erro de conexão, offline ou instabilidade temporária:
+        // Erro de conexão, offline ou instabilidade temporária com cache local válido:
         // Mantém o usuário autenticado com cache para não derrubar a sessão no mobile!
         console.warn("Falha de conexão ao validar sessão, mantendo usuário ativo offline:", err);
         setUsuarioState(cached);
@@ -226,7 +225,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(() => {
     setCachedUser(null);
-    clearAppData();
+    if (typeof window !== "undefined") {
+      try {
+        window.sessionStorage.clear();
+      } catch {
+        // ignorar erro de storage
+      }
+    }
     qc.clear();
     setUsuarioState(null);
     authService.logout().catch(() => {});

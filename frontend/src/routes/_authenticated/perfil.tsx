@@ -189,6 +189,7 @@ function PerfilPage() {
                       await usuarioService.atualizarPerfilCasal(usuario.id, 1, {
                         nome: dto.nome,
                         dataNascimento: dto.dataNascimento ?? null,
+                        removerDataNascimento: !dto.dataNascimento,
                       });
                       await usuarioService.atualizarNotificacoes(
                         dto.receberNotificacoes ?? true,
@@ -215,6 +216,7 @@ function PerfilPage() {
                       await usuarioService.atualizarPerfilCasal(usuario.id, 2, {
                         nome: dto.nome,
                         dataNascimento: dto.dataNascimento ?? null,
+                        removerDataNascimento: !dto.dataNascimento,
                       });
                       await usuarioService.atualizarNotificacoes(
                         dto.receberNotificacoes ?? true,
@@ -241,6 +243,7 @@ function PerfilPage() {
                     nomeCompleto: dto.nome,
                     email: dto.email,
                     dataNascimento: dto.dataNascimento ?? undefined,
+                    removerDataNascimento: !dto.dataNascimento,
                   });
                   await usuarioService.atualizarNotificacoes(dto.receberNotificacoes ?? true);
                   await refresh();
@@ -331,8 +334,8 @@ function PerfilPage() {
                         try {
                           await usuarioService.excluirConta(usuario.id);
                           toast.success("Conta excluída com sucesso.");
+                          await navigate({ to: "/", replace: true });
                           logout();
-                          navigate({ to: "/" });
                         } catch (e) {
                           toast.error(e instanceof Error ? e.message : "Erro ao excluir conta");
                         }
@@ -373,9 +376,16 @@ function PessoaForm({
   bloquearEmailCpf?: boolean;
   somenteLeitura?: boolean;
 }) {
+  const normalizarNasc = (raw?: string | null) => {
+    if (!raw) return "";
+    const formatted = formatDate(raw);
+    const year = parseInt(formatted.slice(-4), 10);
+    return !Number.isFinite(year) || year < 1900 ? "" : formatted;
+  };
+
   const [nome, setNome] = useState(dados.nome ?? "");
   const [email, setEmail] = useState(dados.email ?? "");
-  const [nasc, setNasc] = useState(dados.dataNascimento ? formatDate(dados.dataNascimento) : "");
+  const [nasc, setNasc] = useState(() => normalizarNasc(dados.dataNascimento));
   const [notif, setNotif] = useState(dados.receberNotificacoes ?? true);
 
   const iniciaisExibicao = useMemo(() => extrairIniciais(nome, iniciais || "U"), [nome, iniciais]);
@@ -383,13 +393,16 @@ function PessoaForm({
   useEffect(() => {
     setNome(dados.nome ?? "");
     setEmail(dados.email ?? "");
-    setNasc(dados.dataNascimento ? formatDate(dados.dataNascimento) : "");
+    setNasc(normalizarNasc(dados.dataNascimento));
     setNotif(dados.receberNotificacoes ?? true);
-  }, [dados]);
+  }, [dados.nome, dados.email, dados.dataNascimento, dados.receberNotificacoes]);
 
   const mut = useMutation({
     mutationFn: async () => {
-      let dataFormatada = undefined;
+      if (nome.trim().length < 3) {
+        throw new Error("O nome deve ter pelo menos 3 caracteres.");
+      }
+      let dataFormatada: string | null = null;
       if (nasc.trim() !== "") {
         dataFormatada = brToIsoDate(nasc);
         if (!dataFormatada) {
@@ -397,7 +410,7 @@ function PessoaForm({
         }
       }
       await onSave({
-        nome,
+        nome: nome.trim(),
         email,
         dataNascimento: dataFormatada,
         receberNotificacoes: notif,
@@ -643,8 +656,10 @@ function ListaPublicaCard() {
         })
         .catch(() => {});
     } else {
-      navigator.clipboard.writeText(link);
-      toast.success("Link copiado!");
+      navigator.clipboard
+        .writeText(link)
+        .then(() => toast.success("Link copiado!"))
+        .catch(() => toast.error("Não foi possível copiar o link."));
     }
   };
 
@@ -679,8 +694,10 @@ function ListaPublicaCard() {
               size="icon"
               className="h-7 w-7 shrink-0"
               onClick={() => {
-                navigator.clipboard.writeText(link);
-                toast.success("Link copiado!");
+                navigator.clipboard
+                  .writeText(link)
+                  .then(() => toast.success("Link copiado!"))
+                  .catch(() => toast.error("Não foi possível copiar o link."));
               }}
             >
               <Copy className="h-3.5 w-3.5" />
@@ -730,8 +747,8 @@ function ExportarCard() {
         it.preco.toString().replace(".", ","),
         (it.preco * it.quantidade).toString().replace(".", ","),
         it.comprado ? (it.origem === "ganho" ? "Ganhado" : "Sim") : "Não",
-        it.dataCompra ? new Date(it.dataCompra).toLocaleDateString("pt-BR") : "",
-        it.origem,
+        it.dataCompra ? formatDate(it.dataCompra) : "",
+        it.origem ?? "",
       ]);
 
       const conteudoCSV = [cabecalho.join(";"), ...linhas.map((l) => l.join(";"))].join("\n");
@@ -746,6 +763,7 @@ function ExportarCard() {
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
       toast.success("CSV exportado!");
     } catch {
       toast.error("Erro ao exportar CSV");

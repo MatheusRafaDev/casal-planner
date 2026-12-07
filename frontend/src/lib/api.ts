@@ -40,7 +40,7 @@ function isMobileClient(): boolean {
   );
 }
 
-let refreshInFlight: Promise<boolean> | null = null;
+let refreshInFlight: Promise<"ok" | "expired" | "network-error"> | null = null;
 let sessionExpired = false;
 
 export function resetSessionExpired(): void {
@@ -60,8 +60,8 @@ function notifySessionExpired(): void {
   }
 }
 
-async function refreshSession(): Promise<boolean> {
-  if (sessionExpired) return false;
+async function refreshSession(): Promise<"ok" | "expired" | "network-error"> {
+  if (sessionExpired) return "expired";
 
   if (!refreshInFlight) {
     const refreshUrl = new URL(`${resolveBaseUrl()}/api/auth/refresh`, currentOrigin()).toString();
@@ -76,12 +76,12 @@ async function refreshSession(): Promise<boolean> {
       .then((response) => {
         if (!response.ok) {
           notifySessionExpired();
-          return false;
+          return "expired" as const;
         }
         sessionExpired = false;
-        return true;
+        return "ok" as const;
       })
-      .catch(() => false)
+      .catch(() => "network-error" as const)
       .finally(() => {
         refreshInFlight = null;
       });
@@ -116,7 +116,10 @@ export async function api<T = unknown>(path: string, opts: ApiOptions = {}): Pro
     finalHeaders["Content-Type"] = finalHeaders["Content-Type"] ?? "application/json";
   }
 
-  if (path.includes("/auth/login")) {
+  if (
+    path.includes("/auth/login") ||
+    path.includes("/usuario/registrar")
+  ) {
     resetSessionExpired();
   }
 
@@ -148,8 +151,8 @@ export async function api<T = unknown>(path: string, opts: ApiOptions = {}): Pro
     !url.pathname.includes("/auth/login")
   ) {
     if (!sessionExpired) {
-      const refreshed = await refreshSession();
-      if (refreshed) {
+      const refreshStatus = await refreshSession();
+      if (refreshStatus === "ok") {
         response = await fetch(url.toString(), {
           ...rest,
           credentials: "include",
@@ -157,6 +160,12 @@ export async function api<T = unknown>(path: string, opts: ApiOptions = {}): Pro
           body:
             body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
         });
+      } else if (refreshStatus === "network-error") {
+        throw new ApiError(
+          "Sem conexão com o servidor. Verifique sua internet e tente novamente.",
+          0,
+          null,
+        );
       }
     }
 
@@ -171,10 +180,24 @@ export async function api<T = unknown>(path: string, opts: ApiOptions = {}): Pro
   const data = isJson ? await response.json().catch(() => null) : await response.text();
 
   if (!response.ok) {
+    let parsedMessage: string | null = null;
+    if (isJson && data && typeof data === "object") {
+      const rec = data as Record<string, unknown>;
+      if (typeof rec.message === "string" && rec.message) {
+        parsedMessage = rec.message;
+      } else if (typeof rec.error === "string" && rec.error) {
+        parsedMessage = rec.error;
+      } else if (rec.errors && typeof rec.errors === "object") {
+        const firstErr = Object.values(rec.errors as Record<string, unknown>)
+          .flat()
+          .find((v) => typeof v === "string" && v.length > 0);
+        if (typeof firstErr === "string") parsedMessage = firstErr;
+      } else if (typeof rec.title === "string" && rec.title) {
+        parsedMessage = rec.title;
+      }
+    }
     const message =
-      (isJson && data && typeof data === "object" && "message" in (data as Record<string, unknown>)
-        ? String((data as Record<string, unknown>).message)
-        : null) ?? (typeof data === "string" && data ? data : `Erro ${response.status}`);
+      parsedMessage ?? (typeof data === "string" && data ? data : `Erro ${response.status}`);
     throw new ApiError(message, response.status, data);
   }
 

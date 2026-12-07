@@ -118,12 +118,13 @@ self.addEventListener("fetch", (event) => {
 // ─── Estratégias ──────────────────────────────────────────────────────────────
 
 async function cacheFirst(request) {
-  const cached = await caches.match(request);
+  const cached = await caches.match(request, { ignoreSearch: true });
   if (cached) return cached;
 
   try {
     const response = await fetch(request);
-    if (response && (response.ok || response.type === "opaque")) {
+    const isGoogleFont = new URL(request.url).hostname.endsWith(".gstatic.com");
+    if (response && (response.ok || (response.type === "opaque" && isGoogleFont))) {
       const cache = await caches.open(CACHE_NAME);
       cache.put(request, response.clone());
     }
@@ -146,7 +147,7 @@ async function navigateFetch(request) {
     return networkResponse;
   } catch {
     // 2. Se offline, tenta a cópia exata previamente salva para ESTA rota específica
-    const cached = await cache.match(request);
+    const cached = await cache.match(request, { ignoreSearch: true });
     if (cached) {
       return cached;
     }

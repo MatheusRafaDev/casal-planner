@@ -205,16 +205,19 @@ public class RecuperarSenhaController : ControllerBase
 
         if (usuarioCasal != null && usuarioCasal.CasalInfo != null)
         {
-            // Descobrir qual pessoa está validando
+            var emailNormalizado = request.Email.Trim().ToLowerInvariant();
             string pessoa;
-            if (usuarioCasal.CasalInfo.ResetCodePessoa1 == codigo)
+            if (string.Equals(usuarioCasal.CasalInfo.EmailPessoa1, emailNormalizado, StringComparison.OrdinalIgnoreCase) &&
+                usuarioCasal.CasalInfo.ResetCodePessoa1 == codigo)
                 pessoa = "pessoa1";
-            else if (usuarioCasal.CasalInfo.ResetCodePessoa2 == codigo)
+            else if (string.Equals(usuarioCasal.CasalInfo.EmailPessoa2, emailNormalizado, StringComparison.OrdinalIgnoreCase) &&
+                     usuarioCasal.CasalInfo.ResetCodePessoa2 == codigo)
                 pessoa = "pessoa2";
             else
                 pessoa = "";
 
-            return await ProcessarValidacaoCasal(usuarioCasal, codigo, pessoa);
+            if (!string.IsNullOrEmpty(pessoa))
+                return await ProcessarValidacaoCasal(usuarioCasal, codigo, pessoa);
         }
 
         // 3. Código inválido
@@ -334,7 +337,7 @@ public class RecuperarSenhaController : ControllerBase
             return BadRequest(new
             {
                 success = false,
-                message = "Senha inválida. A senha deve ter no mínimo 6 caracteres, com letra maiúscula, minúscula e número.",
+                message = "Senha inválida. A senha deve ter no mínimo 8 caracteres, com letra maiúscula, minúscula, número e caractere especial.",
                 code = "INVALID_PASSWORD"
             });
         }

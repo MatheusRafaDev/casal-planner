@@ -36,9 +36,8 @@ namespace CasalPlanner.Application.DTOs
             ErrorMessage = "A senha deve conter letra maiúscula, minúscula, número e caractere especial")]
         public string Senha { get; set; } = string.Empty;
 
-        [Required(ErrorMessage = "Data de nascimento é obrigatória")]
         [DataType(DataType.Date)]
-        public DateTime DataNascimento { get; set; }
+        public DateTime? DataNascimento { get; set; }
 
         public decimal? MetaGlobalEnxoval { get; set; }
 
@@ -63,9 +62,8 @@ namespace CasalPlanner.Application.DTOs
             ErrorMessage = "A senha deve conter letra maiúscula, minúscula, número e caractere especial")]
         public string SenhaPessoa1 { get; set; } = string.Empty;
 
-        [Required(ErrorMessage = "Data de nascimento da primeira pessoa é obrigatória")]
         [DataType(DataType.Date)]
-        public DateTime DataNascimentoPessoa1 { get; set; }
+        public DateTime? DataNascimentoPessoa1 { get; set; }
 
         // Pessoa 2
         [Required(ErrorMessage = "Nome da segunda pessoa é obrigatório")]
@@ -82,9 +80,8 @@ namespace CasalPlanner.Application.DTOs
             ErrorMessage = "A senha deve conter letra maiúscula, minúscula, número e caractere especial")]
         public string SenhaPessoa2 { get; set; } = string.Empty;
 
-        [Required(ErrorMessage = "Data de nascimento da segunda pessoa é obrigatória")]
         [DataType(DataType.Date)]
-        public DateTime DataNascimentoPessoa2 { get; set; }
+        public DateTime? DataNascimentoPessoa2 { get; set; }
 
         public decimal? MetaGlobalEnxoval { get; set; }
 

@@ -26,6 +26,7 @@ namespace CasalPlanner.API.Controllers
         private readonly IResumoService _resumoService;
         private readonly IItemService _itemService;
         private readonly ICacheService _cacheService;
+        private readonly IServiceScopeFactory _scopeFactory;
 
         public AuthController(
             IAuthService authService,
@@ -35,7 +36,8 @@ namespace CasalPlanner.API.Controllers
             IWebHostEnvironment environment,
             IResumoService resumoService,
             IItemService itemService,
-            ICacheService cacheService)
+            ICacheService cacheService,
+            IServiceScopeFactory scopeFactory)
         {
             _authService = authService;
             _context = context;
@@ -45,6 +47,7 @@ namespace CasalPlanner.API.Controllers
             _resumoService = resumoService;
             _itemService = itemService;
             _cacheService = cacheService;
+            _scopeFactory = scopeFactory;
         }
 
         // Hash BCrypt fixo (workFactor 12) usado só para igualar o tempo de resposta.
@@ -221,6 +224,7 @@ namespace CasalPlanner.API.Controllers
                     emailNormalizado,
                     payload.Name ?? "Usuário Google"
                 );
+                await _context.CriarCategoriasPadraoParaUsuarioAsync(usuario.Id!);
                 _logger.LogInformation("Nova conta Individual criada via Google: {Email}", emailNormalizado);
             }
             else if (!isCasal && (usuario.Provider == "local" || string.IsNullOrEmpty(usuario.Provider)))
@@ -262,8 +266,14 @@ namespace CasalPlanner.API.Controllers
             {
                 try
                 {
-                    var taskResumo = _resumoService.ObterResumo(usuarioId);
-                    var taskItens = _itemService.GetItensByUsuarioId(usuarioId);
+                    await using var scope = _scopeFactory.CreateAsyncScope();
+                    var resumoService = scope.ServiceProvider.GetRequiredService<IResumoService>();
+                    var itemService = scope.ServiceProvider.GetRequiredService<IItemService>();
+                    var dbContext = scope.ServiceProvider.GetRequiredService<MongoDbContext>();
+                    var cacheService = scope.ServiceProvider.GetRequiredService<ICacheService>();
+
+                    var taskResumo = resumoService.ObterResumo(usuarioId);
+                    var taskItens = itemService.GetItensByUsuarioId(usuarioId);
 
                     async Task AquecerCategorias()
                     {
@@ -271,12 +281,13 @@ namespace CasalPlanner.API.Controllers
                             Builders<Categoria>.Filter.Eq(c => c.UsuarioId, null),
                             Builders<Categoria>.Filter.Eq(c => c.UsuarioId, usuarioId)
                         );
-                        var cats = await _context.Categorias
+                        var cats = await dbContext.Categorias
                             .Find(filter)
-                            .SortByDescending(c => c.IsPadrao)
+                            .SortBy(c => c.Ordem)
+                            .ThenByDescending(c => c.IsPadrao)
                             .ThenBy(c => c.Nome)
                             .ToListAsync();
-                        await _cacheService.SetAsync($"casal:categorias:{usuarioId}", cats, TimeSpan.FromHours(24));
+                        await cacheService.SetAsync($"casal:categorias:{usuarioId}", cats, TimeSpan.FromHours(24));
                     }
 
                     await Task.WhenAll(taskResumo, taskItens, AquecerCategorias());

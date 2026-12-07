@@ -108,8 +108,9 @@ function InicioPage() {
         const [ano, mes] = key.split("-");
         const data = new Date(parseInt(ano), parseInt(mes) - 1, 1);
         const mesStr = data.toLocaleDateString("pt-BR", { month: "short" });
+        const mesCap = mesStr.charAt(0).toUpperCase() + mesStr.slice(1).replace(".", "");
         return {
-          name: mesStr.charAt(0).toUpperCase() + mesStr.slice(1).replace(".", ""),
+          name: `${mesCap}/${ano.slice(-2)}`,
           fullLabel: `${mesStr.charAt(0).toUpperCase() + mesStr.slice(1)}/${ano}`,
           valor: valor,
           fill:
@@ -393,17 +394,21 @@ function InicioPage() {
     return <InicioSkeleton />;
   }
 
-  // Porcentagens das pessoas, conjunto e ganhos para a barra empilhada
-  const totalBolso =
-    (r?.totalPessoa1 ?? 0) +
-      (r?.totalPessoa2 ?? 0) +
-      (r?.totalConjunto ?? 0) +
-      (totalEconomizadoGanhos ?? 0) ||
-    (r?.totalGeral ?? 1);
-  const p1Pct = totalBolso > 0 ? ((r?.totalPessoa1 ?? 0) / totalBolso) * 100 : 0;
-  const p2Pct = totalBolso > 0 ? ((r?.totalPessoa2 ?? 0) / totalBolso) * 100 : 0;
-  const conjPct = totalBolso > 0 ? ((r?.totalConjunto ?? 0) / totalBolso) * 100 : 0;
-  const ganhoPct = totalBolso > 0 ? ((totalEconomizadoGanhos ?? 0) / totalBolso) * 100 : 0;
+  // Porcentagens pagas dentro da barra do orçamento + fatia separada para presentes
+  const totalPago =
+    (r?.totalPessoa1 ?? 0) + (r?.totalPessoa2 ?? 0) + (r?.totalConjunto ?? 0) ||
+    (r?.totalGeral ?? 0);
+  const totalComGanhos = totalPago + (totalEconomizadoGanhos ?? 0);
+  const baseInterna = meta > 0 ? totalPago : totalComGanhos;
+  const p1Pct = baseInterna > 0 ? ((r?.totalPessoa1 ?? 0) / baseInterna) * 100 : 0;
+  const p2Pct = baseInterna > 0 ? ((r?.totalPessoa2 ?? 0) / baseInterna) * 100 : 0;
+  const conjPct = baseInterna > 0 ? ((r?.totalConjunto ?? 0) / baseInterna) * 100 : 0;
+  const ganhoPct =
+    meta > 0
+      ? Math.min(Math.max(0, 100 - pct), ((totalEconomizadoGanhos ?? 0) / meta) * 100)
+      : totalComGanhos > 0
+        ? ((totalEconomizadoGanhos ?? 0) / totalComGanhos) * 100
+        : 0;
 
   return (
     <motion.div
@@ -638,39 +643,41 @@ function InicioPage() {
             <div className="space-y-2.5">
               <div className="h-3.5 w-full rounded-full border border-border bg-muted/40 overflow-hidden flex">
                 {isCasal ? (
-                  <div
-                    className="h-full flex transition-all duration-500 overflow-hidden"
-                    style={{ width: `${meta > 0 ? pct : 100}%` }}
-                  >
-                    {(r?.totalPessoa1 ?? 0) > 0 && (
-                      <div
-                        className="h-full bg-primary transition-all duration-500"
-                        style={{ width: `${p1Pct}%` }}
-                        title={`${p1Primeiro}: ${brl(r?.totalPessoa1)} (${p1Pct.toFixed(1)}%)`}
-                      />
-                    )}
-                    {(r?.totalPessoa2 ?? 0) > 0 && (
-                      <div
-                        className="h-full bg-[#EF6F6C] transition-all duration-500"
-                        style={{ width: `${p2Pct}%` }}
-                        title={`${p2Primeiro}: ${brl(r?.totalPessoa2)} (${p2Pct.toFixed(1)}%)`}
-                      />
-                    )}
-                    {(r?.totalConjunto ?? 0) > 0 && (
-                      <div
-                        className="h-full bg-joint transition-all duration-500"
-                        style={{ width: `${conjPct}%` }}
-                        title={`Conjunto: ${brl(r?.totalConjunto)} (${conjPct.toFixed(1)}%)`}
-                      />
-                    )}
-                    {totalEconomizadoGanhos > 0 && (
+                  <>
+                    <div
+                      className="h-full flex transition-all duration-500 overflow-hidden"
+                      style={{ width: `${meta > 0 ? pct : Math.max(0, 100 - ganhoPct)}%` }}
+                    >
+                      {(r?.totalPessoa1 ?? 0) > 0 && (
+                        <div
+                          className="h-full bg-primary transition-all duration-500"
+                          style={{ width: `${p1Pct}%` }}
+                          title={`${p1Primeiro}: ${brl(r?.totalPessoa1)} (${p1Pct.toFixed(1)}%)`}
+                        />
+                      )}
+                      {(r?.totalPessoa2 ?? 0) > 0 && (
+                        <div
+                          className="h-full bg-[#EF6F6C] transition-all duration-500"
+                          style={{ width: `${p2Pct}%` }}
+                          title={`${p2Primeiro}: ${brl(r?.totalPessoa2)} (${p2Pct.toFixed(1)}%)`}
+                        />
+                      )}
+                      {(r?.totalConjunto ?? 0) > 0 && (
+                        <div
+                          className="h-full bg-joint transition-all duration-500"
+                          style={{ width: `${conjPct}%` }}
+                          title={`Conjunto: ${brl(r?.totalConjunto)} (${conjPct.toFixed(1)}%)`}
+                        />
+                      )}
+                    </div>
+                    {totalEconomizadoGanhos > 0 && ganhoPct > 0 && (
                       <div
                         className="h-full bg-amber-500 transition-all duration-500"
                         style={{ width: `${ganhoPct}%` }}
                         title={`Presentes: ${brl(totalEconomizadoGanhos)} (${ganhoPct.toFixed(1)}%)`}
                       />
                     )}
-                  </div>
+                  </>
                 ) : (
                   <div
                     className="h-full bg-primary transition-all duration-500"
@@ -949,7 +956,7 @@ function InicioPage() {
                               </div>
                             </div>
                             <span className="text-xs font-bold tabular-nums text-foreground shrink-0 ml-2">
-                              {brl(item.preco)}
+                              {brl(item.preco * item.quantidade)}
                             </span>
                           </div>
                         );

@@ -6,6 +6,7 @@ using MongoDB.Driver;
 using CasalPlanner.Domain.Entities;
 using CasalPlanner.Application.DTOs;
 using CasalPlanner.Infrastructure.Persistence;
+using CasalPlanner.Infrastructure.Services;
 
 namespace CasalPlanner.API.Controllers;
 
@@ -17,15 +18,18 @@ public class CategoriasController : ControllerBase
     private readonly MongoDbContext _context;
     private readonly ILogger<CategoriasController> _logger;
     private readonly CasalPlanner.Application.Interfaces.ICacheService _cacheService;
+    private readonly CloudinaryService _cloudinaryService;
 
     public CategoriasController(
         MongoDbContext context,
         ILogger<CategoriasController> logger,
-        CasalPlanner.Application.Interfaces.ICacheService cacheService)
+        CasalPlanner.Application.Interfaces.ICacheService cacheService,
+        CloudinaryService cloudinaryService)
     {
         _context = context;
         _logger = logger;
         _cacheService = cacheService;
+        _cloudinaryService = cloudinaryService;
     }
 
     private string? GetUsuarioId() =>
@@ -57,7 +61,8 @@ public class CategoriasController : ControllerBase
 
         var categoriasOrdenadas = await _context.Categorias
             .Find(filter)
-            .SortByDescending(c => c.IsPadrao)
+            .SortBy(c => c.Ordem)
+            .ThenByDescending(c => c.IsPadrao)
             .ThenBy(c => c.Nome)
             .ToListAsync();
 
@@ -185,6 +190,16 @@ public class CategoriasController : ControllerBase
 
         if (categoria == null)
             return NotFound(new { message = "Categoria não encontrada ou não pertence a você" });
+
+        var publicIds = await _context.Itens
+            .Find(i => i.CategoriaId == id && i.UsuarioId == usuarioId && i.FotoPublicId != null && i.FotoPublicId != "")
+            .Project(i => i.FotoPublicId!)
+            .ToListAsync();
+
+        foreach (var publicId in publicIds)
+        {
+            await _cloudinaryService.DeleteImageAsync(publicId);
+        }
 
         await Task.WhenAll(
             _context.Itens.DeleteManyAsync(i => i.CategoriaId == id && i.UsuarioId == usuarioId),

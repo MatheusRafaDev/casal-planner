@@ -1,4 +1,5 @@
 // Services/EmailService.cs
+using System.Net;
 using System.Net.Mail;
 using System.Text;
 using System.Text.Json;
@@ -20,6 +21,19 @@ namespace CasalPlanner.Infrastructure.Services
             _httpClientFactory = httpClientFactory;
         }
 
+        private static string H(string? s) => WebUtility.HtmlEncode(s ?? string.Empty);
+
+        private static string SafeUrl(string? url)
+        {
+            if (!string.IsNullOrWhiteSpace(url) &&
+                Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
+                (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+            {
+                return WebUtility.HtmlEncode(uri.AbsoluteUri);
+            }
+            return "#";
+        }
+
         private string GetMinimalistTemplate(string subject, string content)
         {
             var anoAtual = DateTime.UtcNow.Year;
@@ -28,7 +42,7 @@ namespace CasalPlanner.Infrastructure.Services
 <head>
     <meta charset='utf-8'>
     <meta name='viewport' content='width=device-width, initial-scale=1.0'>
-    <title>{subject}</title>
+    <title>{H(subject)}</title>
     <style>
         body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; line-height: 1.6; color: #333; background-color: #f9fafb; margin: 0; padding: 20px; }}
         .container {{ max-width: 600px; margin: 0 auto; background: #ffffff; padding: 30px; border-radius: 4px; border: 1px solid #e5e7eb; }}
@@ -109,12 +123,12 @@ namespace CasalPlanner.Infrastructure.Services
         {
             try
             {
-                var saudacao = string.IsNullOrEmpty(nome) ? "Olá" : $"Olá, {nome}";
+                var saudacao = string.IsNullOrEmpty(nome) ? "Olá" : $"Olá, {H(nome)}";
                 var subject = "Recuperação de senha";
                 var content = $@"<p>{saudacao}.</p>
 <p>Recebemos uma solicitação para redefinir sua senha.</p>
 <p>Utilize o código abaixo para prosseguir:</p>
-<div class='code'>{codigo}</div>
+<div class='code'>{H(codigo)}</div>
 <p>Este código é válido por 15 minutos. Se você não solicitou essa alteração, ignore este e-mail.</p>";
 
                 var mailMessage = new MailMessage
@@ -141,7 +155,7 @@ namespace CasalPlanner.Infrastructure.Services
             {
                 var tipo = isCasal ? "conta de casal" : "conta individual";
                 var subject = "Bem-vindo ao CasalPlanner";
-                var content = $@"<p>Olá, {nome}.</p>
+                var content = $@"<p>Olá, {H(nome)}.</p>
 <p>Sua {tipo} foi criada com sucesso no CasalPlanner.</p>
 <p>Acesse sua conta para começar a organizar suas finanças:</p>
 <a href='{SITE_URL}/login' class='button'>Acessar conta</a>";
@@ -170,7 +184,7 @@ namespace CasalPlanner.Infrastructure.Services
             {
                 var tipo = isCasal ? "conta de casal" : "conta";
                 var subject = "Conta excluída";
-                var content = $@"<p>Olá, {nome}.</p>
+                var content = $@"<p>Olá, {H(nome)}.</p>
 <p>Sua {tipo} foi excluída permanentemente conforme sua solicitação.</p>
 <p>Todos os seus dados foram removidos dos nossos servidores.</p>";
 
@@ -197,7 +211,7 @@ namespace CasalPlanner.Infrastructure.Services
             try
             {
                 var subject = "Senha alterada";
-                var content = $@"<p>Olá, {nome}.</p>
+                var content = $@"<p>Olá, {H(nome)}.</p>
 <p>Sua senha foi alterada com sucesso.</p>
 <p>Se você não realizou esta alteração, entre em contato imediatamente com o suporte.</p>";
 
@@ -225,9 +239,9 @@ namespace CasalPlanner.Infrastructure.Services
             {
                 var subject = "Convite para CasalPlanner";
                 var content = $@"<p>Olá.</p>
-<p><strong>{nomeConvidante}</strong> convidou você para ser parceiro(a) no CasalPlanner.</p>
+<p><strong>{H(nomeConvidante)}</strong> convidou você para ser parceiro(a) no CasalPlanner.</p>
 <p>Aceite o convite clicando no botão abaixo:</p>
-<a href='{linkConvite}' class='button'>Aceitar convite</a>
+<a href='{SafeUrl(linkConvite)}' class='button'>Aceitar convite</a>
 <p>Este convite é válido até {expiraEm:dd/MM/yyyy}.</p>";
 
                 var mailMessage = new MailMessage
@@ -254,8 +268,8 @@ namespace CasalPlanner.Infrastructure.Services
             {
                 var contentBuilder = new StringBuilder();
                 contentBuilder.Append($@"<p>Olá.</p>
-<p>Seu parceiro(a) <strong>{nomeParceiro}</strong> atualizou a lista:</p>
-<p><em>{mensagem}</em></p>");
+<p>Seu parceiro(a) <strong>{H(nomeParceiro)}</strong> atualizou a lista:</p>
+<p><em>{H(mensagem)}</em></p>");
 
                 if (item != null)
                 {
@@ -263,10 +277,10 @@ namespace CasalPlanner.Infrastructure.Services
                     
                     if (!string.IsNullOrEmpty(item.FotoUrl))
                     {
-                        contentBuilder.Append($"<div style='text-align: center;'><img src='{item.FotoUrl}' alt='{item.Nome}' style='max-width: 100%; height: auto; max-height: 200px; border-radius: 4px; margin-bottom: 10px;' /></div>");
+                        contentBuilder.Append($"<div style='text-align: center;'><img src='{SafeUrl(item.FotoUrl)}' alt='{H(item.Nome)}' style='max-width: 100%; height: auto; max-height: 200px; border-radius: 4px; margin-bottom: 10px;' /></div>");
                     }
                     
-                    contentBuilder.Append($"<h3 style='margin: 0 0 10px 0; font-size: 16px; color: #111827;'>{item.Nome}</h3>");
+                    contentBuilder.Append($"<h3 style='margin: 0 0 10px 0; font-size: 16px; color: #111827;'>{H(item.Nome)}</h3>");
                     
                     if (item.Preco > 0)
                     {
@@ -275,12 +289,12 @@ namespace CasalPlanner.Infrastructure.Services
                     
                     if (!string.IsNullOrEmpty(item.Loja))
                     {
-                        contentBuilder.Append($"<p style='margin: 0 0 5px 0; font-size: 14px; color: #374151;'>Loja: {item.Loja}</p>");
+                        contentBuilder.Append($"<p style='margin: 0 0 5px 0; font-size: 14px; color: #374151;'>Loja: {H(item.Loja)}</p>");
                     }
 
                     if (!string.IsNullOrEmpty(item.LinkProduto))
                     {
-                        contentBuilder.Append($"<div style='margin-top: 15px;'><a href='{item.LinkProduto}' class='button' style='margin-bottom: 0;'>Ver Produto na Loja</a></div>");
+                        contentBuilder.Append($"<div style='margin-top: 15px;'><a href='{SafeUrl(item.LinkProduto)}' class='button' style='margin-bottom: 0;'>Ver Produto na Loja</a></div>");
                     }
                     
                     contentBuilder.Append("</div>");
@@ -314,27 +328,27 @@ namespace CasalPlanner.Infrastructure.Services
             {
                 var subject = $"🔥 Queda de preço: {item.Nome}";
                 var economia = item.Preco - novoPreco;
-                var percentual = (economia / item.Preco) * 100;
+                var percentual = item.Preco > 0 ? (economia / item.Preco) * 100 : 0m;
                 
                 var contentBuilder = new StringBuilder();
-                contentBuilder.Append($@"<p>Olá, {nomeUsuario}!</p>
+                contentBuilder.Append($@"<p>Olá, {H(nomeUsuario)}!</p>
 <p>O preço de um dos itens da sua lista caiu <strong>{percentual:N0}%</strong>!</p>");
 
                 contentBuilder.Append(@"<div style='margin: 20px 0; padding: 15px; border: 1px solid #e5e7eb; border-radius: 8px; background: #fff;'>");
                 
                 if (!string.IsNullOrEmpty(item.FotoUrl))
                 {
-                    contentBuilder.Append($"<div style='text-align: center;'><img src='{item.FotoUrl}' alt='{item.Nome}' style='max-width: 100%; height: auto; max-height: 200px; border-radius: 4px; margin-bottom: 10px;' /></div>");
+                    contentBuilder.Append($"<div style='text-align: center;'><img src='{SafeUrl(item.FotoUrl)}' alt='{H(item.Nome)}' style='max-width: 100%; height: auto; max-height: 200px; border-radius: 4px; margin-bottom: 10px;' /></div>");
                 }
                 
-                contentBuilder.Append($"<h3 style='margin: 0 0 10px 0; font-size: 16px; color: #111827;'>{item.Nome}</h3>");
+                contentBuilder.Append($"<h3 style='margin: 0 0 10px 0; font-size: 16px; color: #111827;'>{H(item.Nome)}</h3>");
                 contentBuilder.Append($"<p style='margin: 0 0 5px 0; text-decoration: line-through; color: #9ca3af;'>Preço alvo: R$ {item.Preco:N2}</p>");
                 contentBuilder.Append($"<p style='margin: 0 0 5px 0; font-weight: bold; color: #10b981; font-size: 18px;'>Novo preço: R$ {novoPreco:N2}</p>");
-                contentBuilder.Append($"<p style='margin: 0 0 15px 0; font-size: 14px; color: #374151;'>Loja: {loja}</p>");
+                contentBuilder.Append($"<p style='margin: 0 0 15px 0; font-size: 14px; color: #374151;'>Loja: {H(loja)}</p>");
 
                 if (!string.IsNullOrEmpty(urlNovoPreco))
                 {
-                    contentBuilder.Append($"<a href='{urlNovoPreco}' class='button'>Aproveitar Oferta</a>");
+                    contentBuilder.Append($"<a href='{SafeUrl(urlNovoPreco)}' class='button'>Aproveitar Oferta</a>");
                 }
                 
                 contentBuilder.Append("</div>");
@@ -363,17 +377,17 @@ namespace CasalPlanner.Infrastructure.Services
             {
                 var subject = "🎁 Você ganhou um presente!";
                 var contentBuilder = new StringBuilder();
-                contentBuilder.Append($@"<p>Olá, {nomeUsuario}!</p>
-<p>Boas notícias! <strong>{nomeConvidado}</strong> acabou de prometer dar o seguinte item da sua lista de presentes:</p>");
+                contentBuilder.Append($@"<p>Olá, {H(nomeUsuario)}!</p>
+<p>Boas notícias! <strong>{H(nomeConvidado)}</strong> acabou de prometer dar o seguinte item da sua lista de presentes:</p>");
 
                 contentBuilder.Append(@"<div style='margin: 20px 0; padding: 15px; border: 1px solid #e5e7eb; border-radius: 8px; background: #fdfbf7;'>");
                 
                 if (!string.IsNullOrEmpty(item.FotoUrl))
                 {
-                    contentBuilder.Append($"<div style='text-align: center;'><img src='{item.FotoUrl}' alt='{item.Nome}' style='max-width: 100%; height: auto; max-height: 200px; border-radius: 4px; margin-bottom: 10px;' /></div>");
+                    contentBuilder.Append($"<div style='text-align: center;'><img src='{SafeUrl(item.FotoUrl)}' alt='{H(item.Nome)}' style='max-width: 100%; height: auto; max-height: 200px; border-radius: 4px; margin-bottom: 10px;' /></div>");
                 }
                 
-                contentBuilder.Append($"<h3 style='margin: 0 0 10px 0; font-size: 16px; color: #111827;'>{item.Nome}</h3>");
+                contentBuilder.Append($"<h3 style='margin: 0 0 10px 0; font-size: 16px; color: #111827;'>{H(item.Nome)}</h3>");
                 contentBuilder.Append("</div>");
                 contentBuilder.Append($"<p>O item já foi marcado como 'comprado' no seu enxoval para evitar presentes duplicados.</p>");
                 contentBuilder.Append($"<p>Acesse o <a href='{SITE_URL}'>CasalPlanner</a> para ver como está ficando a sua lista!</p>");

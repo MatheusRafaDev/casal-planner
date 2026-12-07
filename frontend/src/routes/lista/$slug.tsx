@@ -64,11 +64,11 @@ function ListaPublicaPage() {
   const [nomeConvidado, setNomeConvidado] = useState("");
   const [undoTokens, setUndoTokens] = useState<Record<string, string>>({});
 
-  const { data, refetch } = useQuery({
+  const { data, isLoading, isFetching, refetch } = useQuery({
     queryKey: ["lista-publica", slug],
     queryFn: () => listaPublicaService.getLista(slug),
     initialData: loaderData ?? undefined,
-    enabled: !!loaderData,
+    enabled: typeof window !== "undefined",
   });
 
   const desfazerMut = useMutation({
@@ -149,6 +149,15 @@ function ListaPublicaPage() {
       return valA - valB;
     });
   }, [itens, busca, apenasDisponiveis, faixaPreco]);
+
+  if (!data && (isLoading || isFetching)) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-screen p-4 text-center bg-background font-sans">
+        <div className="h-8 w-8 rounded-full border-2 border-primary/20 border-t-primary animate-spin mb-3" />
+        <p className="text-sm font-medium text-muted-foreground">Carregando lista...</p>
+      </div>
+    );
+  }
 
   if (!data) {
     return (

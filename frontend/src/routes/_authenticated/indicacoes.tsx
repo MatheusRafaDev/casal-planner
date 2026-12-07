@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
@@ -99,28 +99,34 @@ function normalizarTexto(str: string): string {
     .trim();
 }
 
+type FaixaPrecoFiltro = "todos" | "ate-50" | "50-150" | "150-300" | "acima-300";
+type SeloAchadinho = Achadinho["selos"][number];
+type SeloFiltro = "todos" | SeloAchadinho | "com-video";
+type OrdenacaoFiltro =
+  | "relevancia"
+  | "menor-preco"
+  | "maior-preco"
+  | "custo-beneficio"
+  | "virais"
+  | "nome-az";
+
 function IndicacoesPage() {
   const queryClient = useQueryClient();
   const { isAuthenticated } = useAuth();
 
   const [busca, setBusca] = useState("");
   const [filtroAtivo, setFiltroAtivo] = useState<string>("todos");
-  const [faixaPreco, setFaixaPreco] = useState<
-    "todos" | "ate-50" | "50-150" | "150-300" | "acima-300"
-  >("todos");
-  const [seloAtivo, setSeloAtivo] = useState<
-    "todos" | "tiktok" | "custo-beneficio" | "indispensavel" | "presente" | "com-video"
-  >("todos");
-  const [ordenacao, setOrdenacao] = useState<
-    "relevancia" | "menor-preco" | "maior-preco" | "custo-beneficio" | "virais" | "nome-az"
-  >("relevancia");
+  const [faixaPreco, setFaixaPreco] = useState<FaixaPrecoFiltro>("todos");
+  const [seloAtivo, setSeloAtivo] = useState<SeloFiltro>("todos");
+  const [ordenacao, setOrdenacao] = useState<OrdenacaoFiltro>("relevancia");
   const [filtrosAbertos, setFiltrosAbertos] = useState(false);
 
   const [visiveis, setVisiveis] = useState(ITENS_POR_PAGINA);
   const [seed, setSeed] = useState(() => {
     if (typeof window !== "undefined") {
       const saved = sessionStorage.getItem("cp_achadinhos_seed");
-      if (saved) return Number(saved);
+      const parsed = saved ? Number(saved) : NaN;
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
       const hourSeed = Math.floor(Date.now() / (1000 * 60 * 60)) * 7919 + Math.floor(Math.random() * 1000);
       sessionStorage.setItem("cp_achadinhos_seed", String(hourSeed));
       return hourSeed;
@@ -223,17 +229,19 @@ function IndicacoesPage() {
     const listaItens = Array.isArray(itensDoUsuario) ? itensDoUsuario : [];
     const nomesCadastrados = listaItens
       .filter((item): item is Item => !!item && typeof item.nome === "string")
-      .map((item) => item.nome.trim().toLowerCase());
+      .map((item) => normalizarTexto(item.nome));
 
     for (const ach of ACHADINHOS_DATA) {
-      const achNome = ach.nome.trim().toLowerCase();
+      const achNome = normalizarTexto(ach.nome);
       if (
-        nomesCadastrados.some(
-          (cad) =>
-            cad === achNome ||
-            cad.includes(achNome.slice(0, 16)) ||
-            achNome.includes(cad.slice(0, 16)),
-        )
+        nomesCadastrados.some((cad) => {
+          if (!cad) return false;
+          if (cad === achNome) return true;
+          return (
+            Math.min(cad.length, achNome.length) >= 20 &&
+            (cad.includes(achNome.slice(0, 24)) || achNome.includes(cad.slice(0, 24)))
+          );
+        })
       ) {
         ids.add(ach.id);
       }
@@ -296,6 +304,11 @@ function IndicacoesPage() {
         catId = match ? match.id : categorias[0].id;
       }
 
+      if (!catId) {
+        toast.error("Crie um cômodo antes de adicionar este item.");
+        return false;
+      }
+
       await itensService.criar({
         idempotencyKey: `achadinho-${achadinho.id}`,
         nome: achadinho.nome,
@@ -309,14 +322,13 @@ function IndicacoesPage() {
         linkProduto: achadinho.linkLoja || "",
         marca: achadinho.marcaSugerida || "",
         prioridade: "media",
-        origem: "planejado",
+        origem: "comprado",
         pagamento: "normal",
       });
 
       queryClient.invalidateQueries({ queryKey: ["itens"] });
-      queryClient.invalidateQueries({ queryKey: ["itens-paginados"] });
-      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-      queryClient.invalidateQueries({ queryKey: ["progresso"] });
+      queryClient.invalidateQueries({ queryKey: ["itens-paginado"] });
+      queryClient.invalidateQueries({ queryKey: ["resumo"] });
 
       toast.success(`"${achadinho.nome}" adicionado com sucesso!`, {
         description: `Item salvo automaticamente no cômodo ${achadinho.comodoNome} por ${brl(achadinho.precoEstimado)}.`,
@@ -362,6 +374,11 @@ function IndicacoesPage() {
       catId = match ? match.id : categorias[0].id;
     }
 
+    if (!catId) {
+      toast.error("Crie um cômodo antes de adicionar este item.");
+      return;
+    }
+
     setModalCategoriaId(catId);
     setModalInitial({
       nome: achadinho.nome,
@@ -399,6 +416,11 @@ function IndicacoesPage() {
       catId = categorias[0].id;
     }
 
+    if (!catId) {
+      toast.error("Crie um cômodo antes de adicionar este item.");
+      return;
+    }
+
     setModalCategoriaId(catId);
     setModalInitial({
       nome: webItem.titulo,
@@ -416,13 +438,16 @@ function IndicacoesPage() {
     setModalItemAberto(true);
   };
 
-  const handleBuscarNaWeb = async () => {
-    const termo = busca.trim();
+  const lastSearchedTermRef = useRef("");
+
+  const executarBuscaNaWeb = useCallback(async (termoRaw: string) => {
+    const termo = termoRaw.trim();
     if (!termo) {
       toast.info("Digite o que procura no campo de busca.");
       return;
     }
 
+    lastSearchedTermRef.current = termo;
     setBuscandoWeb(true);
     setPesquisaWebAtiva(true);
     try {
@@ -436,19 +461,21 @@ function IndicacoesPage() {
     } finally {
       setBuscandoWeb(false);
     }
-  };
+  }, []);
+
+  const handleBuscarNaWeb = () => executarBuscaNaWeb(busca);
 
   // Quando troca o termo de busca e o painel web está ativo, reinicia a busca online automaticamente
   useEffect(() => {
     if (!pesquisaWebAtiva) return;
     const termo = busca.trim();
-    if (termo.length < 2) return;
+    if (termo.length < 2 || termo === lastSearchedTermRef.current) return;
 
     const timer = setTimeout(() => {
-      handleBuscarNaWeb();
+      executarBuscaNaWeb(termo);
     }, 600);
     return () => clearTimeout(timer);
-  }, [busca, pesquisaWebAtiva]);
+  }, [busca, pesquisaWebAtiva, executarBuscaNaWeb]);
 
   // 1. Filtragem e Ranqueamento dos achadinhos
   const achadinhosFiltrados = useMemo(() => {
@@ -473,7 +500,7 @@ function IndicacoesPage() {
       if (
         seloAtivo !== "todos" &&
         seloAtivo !== "com-video" &&
-        (!item.selos || !item.selos.includes(seloAtivo as any))
+        (!item.selos || !item.selos.includes(seloAtivo))
       ) {
         return false;
       }
@@ -522,11 +549,16 @@ function IndicacoesPage() {
   }, [busca, filtroAtivo, faixaPreco, seloAtivo, ordenacao, seed]);
 
   // Achadinhos que possuem vídeo demonstrativo real verificado
+  const allAchadinhosComVideo = useMemo(
+    () => ACHADINHOS_DATA.filter((i) => Boolean(i.videoUrl)),
+    [],
+  );
+
   const achadinhosComVideo = useMemo(() => {
     const comVideo = achadinhosFiltrados.filter((i) => Boolean(i.videoUrl));
     if (comVideo.length > 0) return comVideo;
-    return ACHADINHOS_DATA.filter((i) => Boolean(i.videoUrl));
-  }, [achadinhosFiltrados]);
+    return allAchadinhosComVideo;
+  }, [achadinhosFiltrados, allAchadinhosComVideo]);
 
   // 2. Paginação progressiva para performance suave
   const itensExibidos = useMemo(() => {
@@ -707,7 +739,7 @@ function IndicacoesPage() {
             </span>
             <Select
               value={ordenacao}
-              onValueChange={(val: any) => setOrdenacao(val)}
+              onValueChange={(val) => setOrdenacao(val as OrdenacaoFiltro)}
             >
               <SelectTrigger className="h-7 border-0 bg-transparent p-0 text-xs font-bold text-foreground focus:ring-0 w-auto gap-1 shadow-none cursor-pointer">
                 <SelectValue />
@@ -798,7 +830,7 @@ function IndicacoesPage() {
                 <button
                   key={f.id}
                   type="button"
-                  onClick={() => setFaixaPreco(f.id as any)}
+                  onClick={() => setFaixaPreco(f.id as FaixaPrecoFiltro)}
                   className={cn(
                     "px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer",
                     faixaPreco === f.id
@@ -830,7 +862,7 @@ function IndicacoesPage() {
                 <button
                   key={s.id}
                   type="button"
-                  onClick={() => setSeloAtivo(s.id as any)}
+                  onClick={() => setSeloAtivo(s.id as SeloFiltro)}
                   className={cn(
                     "px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer",
                     seloAtivo === s.id
@@ -1221,11 +1253,7 @@ function IndicacoesPage() {
 
       {/* Feed Vertical Estilo Reels em Tela Cheia */}
       <AchadinhosReelsFeed
-        items={
-          reelsInitialId
-            ? ACHADINHOS_DATA.filter((i) => Boolean(i.videoUrl))
-            : achadinhosComVideo
-        }
+        items={reelsInitialId ? allAchadinhosComVideo : achadinhosComVideo}
         initialItemId={reelsInitialId}
         isOpen={reelsAberto}
         onClose={() => setReelsAberto(false)}

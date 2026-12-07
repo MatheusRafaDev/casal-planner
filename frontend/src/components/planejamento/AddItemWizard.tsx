@@ -238,7 +238,6 @@ export function AddItemWizard({ open, onOpenChange, categorias, categoriaInicial
     setFotoFile(null);
     setVideoUrl("");
     setVideoThumbnail("");
-    setShowManualVideoInput(false);
     userRemovedVideoRef.current = false;
     ultimaBuscaVideoNomeRef.current = "";
     setFotoPreviewUrl((prev) => {
@@ -275,7 +274,7 @@ export function AddItemWizard({ open, onOpenChange, categorias, categoriaInicial
     const nomeAtual = nome.trim();
 
     if (nomeAtual.length < 3) {
-      if (nomeOriginalDoVideoRef.current && videoUrl) {
+      if (nomeOriginalDoVideoRef.current) {
         setVideoUrl("");
         setVideoThumbnail("");
         nomeOriginalDoVideoRef.current = "";
@@ -318,11 +317,13 @@ export function AddItemWizard({ open, onOpenChange, categorias, categoriaInicial
 
     ultimaBuscaVideoNomeRef.current = nomeAtual;
     setBuscandoVideoAuto(true);
+    let cancelled = false;
 
     const timer = setTimeout(() => {
       pesquisaPrecosService
         .buscarVideoAutomatico(nomeAtual)
         .then((video) => {
+          if (cancelled) return;
           setBuscandoVideoAuto(false);
           if (video && !userRemovedVideoRef.current) {
             setVideoUrl(video.videoUrl);
@@ -332,11 +333,14 @@ export function AddItemWizard({ open, onOpenChange, categorias, categoriaInicial
           }
         })
         .catch(() => {
-          setBuscandoVideoAuto(false);
+          if (!cancelled) setBuscandoVideoAuto(false);
         });
     }, 350);
 
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [open, nome, videoUrl]);
 
   const handleNomeChange = (value: string) => {
@@ -535,20 +539,17 @@ export function AddItemWizard({ open, onOpenChange, categorias, categoriaInicial
         divisaoPagamento: dividir ? divisaoPagamento : null,
       });
     },
-    onMutate: async () => {
-      onOpenChange(false);
-      toast.success("Adicionando item ao cômodo...");
-    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["itens-paginado"] });
       qc.invalidateQueries({ queryKey: ["itens"] });
       qc.invalidateQueries({ queryKey: ["resumo"] });
       qc.invalidateQueries({ queryKey: ["categorias"] });
+      toast.success("Item adicionado ao cômodo!");
+      onOpenChange(false);
       reset();
     },
     onError: (e: Error) => {
       toast.error(e.message);
-      onOpenChange(true);
     },
     onSettled: () => {
       isSubmittingRef.current = false;
@@ -556,7 +557,7 @@ export function AddItemWizard({ open, onOpenChange, categorias, categoriaInicial
   });
 
   const extrairLink = useMutation({
-    mutationFn: (url: string) => pesquisaPrecosService.extrairDeLink(url),
+    mutationFn: (url: string) => pesquisaPrecosService.extrairLink(url),
     onSuccess: (r) => {
       setEscolhido(r);
       setPrecoNumerico(r.preco);
@@ -568,7 +569,7 @@ export function AddItemWizard({ open, onOpenChange, categorias, categoriaInicial
       const lower = r.titulo.toLowerCase();
       const cat = categorias.find((c) => lower.includes(c.nome.toLowerCase()));
       if (cat) setCategoriaId(cat.id);
-      else if (!categoriaId) setCategoriaId(categorias[0]?.id);
+      else if (!categoriaId) setCategoriaId(categorias[0]?.id ?? "");
 
       setStep(3);
     },
@@ -889,8 +890,14 @@ export function AddItemWizard({ open, onOpenChange, categorias, categoriaInicial
                       <Input
                         type="number"
                         min="1"
-                        value={quantidade}
-                        onChange={(e) => setQuantidade(Number(e.target.value))}
+                        value={quantidade || ""}
+                        onChange={(e) => {
+                          const v = parseInt(e.target.value, 10);
+                          setQuantidade(Number.isNaN(v) ? 0 : v);
+                        }}
+                        onBlur={() => {
+                          if (!quantidade || quantidade < 1) setQuantidade(1);
+                        }}
                         className="h-10 text-base font-bold bg-background [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                       />
                     </div>
@@ -1007,15 +1014,15 @@ export function AddItemWizard({ open, onOpenChange, categorias, categoriaInicial
                           </div>
                         )}
 
-                        <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1.5 backdrop-blur-sm">
-                          <button
-                            type="button"
-                            onClick={() => itemFotoInputRef.current?.click()}
-                            className="text-white text-xs flex items-center gap-1 hover:text-primary transition-colors font-semibold"
-                          >
-                            <Upload className="w-4 h-4" /> Trocar Foto
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => itemFotoInputRef.current?.click()}
+                          className="absolute inset-0 bg-black/50 sm:bg-black/60 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity flex flex-col items-center justify-end sm:justify-center p-2 gap-1.5 sm:backdrop-blur-sm cursor-pointer"
+                        >
+                          <span className="px-2 py-1 rounded-md bg-black/70 sm:bg-transparent text-white text-[11px] sm:text-xs flex items-center gap-1 hover:text-primary transition-colors font-semibold">
+                            <Upload className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> Trocar Foto
+                          </span>
+                        </button>
                       </div>
 
                       <input
@@ -1090,7 +1097,6 @@ export function AddItemWizard({ open, onOpenChange, categorias, categoriaInicial
                               userRemovedVideoRef.current = true;
                               setVideoUrl("");
                               setVideoThumbnail("");
-                              setShowManualVideoInput(false);
                               toast.info("Vídeo removido.");
                             }}
                             className="h-6 text-[11px] font-bold text-destructive hover:bg-destructive/10 gap-1 cursor-pointer"
@@ -1216,8 +1222,14 @@ export function AddItemWizard({ open, onOpenChange, categorias, categoriaInicial
                           <Input
                             type="number"
                             min="1"
-                            value={quantidade}
-                            onChange={(e) => setQuantidade(Number(e.target.value))}
+                            value={quantidade || ""}
+                            onChange={(e) => {
+                              const v = parseInt(e.target.value, 10);
+                              setQuantidade(Number.isNaN(v) ? 0 : v);
+                            }}
+                            onBlur={() => {
+                              if (!quantidade || quantidade < 1) setQuantidade(1);
+                            }}
                             className="h-10 text-base font-bold bg-background [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                           />
                         </div>
@@ -1521,9 +1533,11 @@ export function AddItemWizard({ open, onOpenChange, categorias, categoriaInicial
                                   setDividir(true);
                                   setResponsavelId(null);
                                   const total = precoNumerico * quantidade;
+                                  const p1Val = Math.round((total / 2) * 100) / 100;
+                                  const p2Val = Math.round((total - p1Val) * 100) / 100;
                                   setDivisaoPagamento({
-                                    valorPessoa1: total / 2,
-                                    valorPessoa2: total / 2,
+                                    valorPessoa1: p1Val,
+                                    valorPessoa2: p2Val,
                                   });
                                 } else if (v === "conjunto") {
                                   setDividir(false);
@@ -1614,12 +1628,15 @@ export function AddItemWizard({ open, onOpenChange, categorias, categoriaInicial
                                     variant="outline"
                                     size="sm"
                                     className="h-6 px-2 text-[10px] bg-background"
-                                    onClick={() =>
+                                    onClick={() => {
+                                      const total = precoNumerico * quantidade;
+                                      const p1Val = Math.round((total / 2) * 100) / 100;
+                                      const p2Val = Math.round((total - p1Val) * 100) / 100;
                                       setDivisaoPagamento({
-                                        valorPessoa1: (precoNumerico * quantidade) / 2,
-                                        valorPessoa2: (precoNumerico * quantidade) / 2,
-                                      })
-                                    }
+                                        valorPessoa1: p1Val,
+                                        valorPessoa2: p2Val,
+                                      });
+                                    }}
                                   >
                                     50/50
                                   </Button>
@@ -1692,6 +1709,12 @@ export function AddItemWizard({ open, onOpenChange, categorias, categoriaInicial
                   if (!categoriaId) {
                     return toast.error("Selecione um cômodo antes de adicionar.");
                   }
+                  if (!Number.isFinite(quantidade) || quantidade < 1) {
+                    return toast.error("A quantidade deve ser de pelo menos 1 unidade.");
+                  }
+                  if (origem === "comprado" && (!Number.isFinite(precoNumerico) || precoNumerico <= 0)) {
+                    return toast.error("Informe um preço maior que R$ 0,00.");
+                  }
                   if (dividir && divisaoPagamento) {
                     const total = precoNumerico * quantidade;
                     const soma = divisaoPagamento.valorPessoa1 + divisaoPagamento.valorPessoa2;
@@ -1730,8 +1753,16 @@ export function AddItemWizard({ open, onOpenChange, categorias, categoriaInicial
         productName={nome}
         initialVideoUrl={videoUrl}
         onSelectVideo={(vUrl, thumb) => {
-          setVideoUrl(vUrl);
-          if (thumb) setVideoThumbnail(thumb);
+          if (!vUrl) {
+            userRemovedVideoRef.current = true;
+            setVideoUrl("");
+            setVideoThumbnail("");
+          } else {
+            userRemovedVideoRef.current = false;
+            nomeOriginalDoVideoRef.current = nome.trim();
+            setVideoUrl(vUrl);
+            setVideoThumbnail(thumb || "");
+          }
         }}
       />
     </>

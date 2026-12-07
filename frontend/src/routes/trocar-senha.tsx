@@ -14,7 +14,12 @@ export const Route = createFileRoute("/trocar-senha")({
 
 function TrocarSenhaPage() {
   const { usuario } = useAuth();
-  const email = usuario?.email ?? usuario?.casalInfo?.pessoa1?.email ?? "";
+  const email =
+    usuario?.tipoConta === "Casal"
+      ? usuario.pessoaLogada === 2
+        ? (usuario.casalInfo?.pessoa2?.email ?? usuario.casalInfo?.pessoa1?.email ?? "")
+        : (usuario.casalInfo?.pessoa1?.email ?? "")
+      : (usuario?.email ?? "");
 
   return (
     <div className="min-h-screen bg-background relative flex flex-col items-center justify-center selection:bg-gold/30 font-sans px-4 pt-[calc(1.5rem+env(safe-area-inset-top,0px))] pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] pl-[calc(1rem+env(safe-area-inset-left,0px))] pr-[calc(1rem+env(safe-area-inset-right,0px))]">

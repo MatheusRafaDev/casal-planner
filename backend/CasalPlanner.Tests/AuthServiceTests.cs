@@ -10,6 +10,9 @@ using Moq;
 using Xunit;
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -45,24 +48,36 @@ public class AuthServiceTests
     private Mock<IMongoCollection<T>> SetupMockCollection<T>(List<T> data)
     {
         var mockCollection = new Mock<IMongoCollection<T>>();
-        var mockCursor = new Mock<IAsyncCursor<T>>();
-
-        mockCursor.Setup(_ => _.Current).Returns(data);
-        mockCursor.SetupSequence(_ => _.MoveNext(It.IsAny<CancellationToken>()))
-            .Returns(true)
-            .Returns(false);
-        mockCursor.SetupSequence(_ => _.MoveNextAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(true)
-            .ReturnsAsync(false);
 
         mockCollection.Setup(c => c.FindAsync(
             It.IsAny<FilterDefinition<T>>(),
             It.IsAny<FindOptions<T, T>>(),
             It.IsAny<CancellationToken>()))
-            .ReturnsAsync(mockCursor.Object);
+            .ReturnsAsync((FilterDefinition<T> filter, FindOptions<T, T> _, CancellationToken _) =>
+            {
+                IEnumerable<T> filtered = data;
+                if (filter is ExpressionFilterDefinition<T> exprFilter)
+                {
+                    var predicate = exprFilter.Expression.Compile();
+                    filtered = data.Where(predicate).ToList();
+                }
+
+                var mockCursor = new Mock<IAsyncCursor<T>>();
+                mockCursor.Setup(_ => _.Current).Returns(filtered);
+                mockCursor.SetupSequence(_ => _.MoveNext(It.IsAny<CancellationToken>()))
+                    .Returns(true)
+                    .Returns(false);
+                mockCursor.SetupSequence(_ => _.MoveNextAsync(It.IsAny<CancellationToken>()))
+                    .ReturnsAsync(true)
+                    .ReturnsAsync(false);
+                return mockCursor.Object;
+            });
 
         return mockCollection;
     }
+
+    private static string Sha256Base64(string token) =>
+        Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 
     [Fact]
     public async Task GerarERegistrarRefreshToken_Individual_ShouldGenerateTokenAndUpdateUser()
@@ -95,24 +110,74 @@ public class AuthServiceTests
     }
 
     [Fact]
-    public async Task ValidarRefreshToken_ValidToken_ReturnsUser()
+    public async Task ValidarRefreshToken_ValidHashedToken_ReturnsUser()
     {
-        var token = "valid-token";
-        var usuario = new Usuario 
-        { 
-            Id = "user-1", 
-            TipoConta = TipoConta.Individual, 
-            RefreshToken = token, 
-            RefreshTokenExpiraEm = DateTime.UtcNow.AddDays(1) 
+        var rawToken = "valid-token";
+        var usuario = new Usuario
+        {
+            Id = "user-1",
+            TipoConta = TipoConta.Individual,
+            RefreshToken = Sha256Base64(rawToken),
+            RefreshTokenExpiraEm = DateTime.UtcNow.AddDays(1)
         };
 
         var mockCollection = SetupMockCollection(new List<Usuario> { usuario });
         _contextMock.Setup(c => c.Usuarios).Returns(mockCollection.Object);
 
-        var (u, pessoa) = await _service.ValidarRefreshToken(token);
+        var (u, pessoa) = await _service.ValidarRefreshToken(rawToken);
 
         Assert.NotNull(u);
         Assert.Equal("user-1", u.Id);
         Assert.Null(pessoa);
+    }
+
+    [Fact]
+    public async Task ValidarRefreshToken_UnhashedOrInvalidToken_ReturnsNull()
+    {
+        var rawToken = "valid-token";
+        var usuario = new Usuario
+        {
+            Id = "user-1",
+            TipoConta = TipoConta.Individual,
+            RefreshToken = rawToken, // sem hash -> não deve bater
+            RefreshTokenExpiraEm = DateTime.UtcNow.AddDays(1)
+        };
+
+        var mockCollection = SetupMockCollection(new List<Usuario> { usuario });
+        _contextMock.Setup(c => c.Usuarios).Returns(mockCollection.Object);
+
+        var (u, _) = await _service.ValidarRefreshToken(rawToken);
+
+        Assert.Null(u);
+    }
+
+    [Fact]
+    public async Task ObterCasalPorCodigo_DifferentSpouseEmailAndCode_ReturnsNull()
+    {
+        var casal = new Usuario
+        {
+            Id = "casal-1",
+            TipoConta = TipoConta.Casal,
+            IsCasal = true,
+            CasalInfo = new CasalInfo
+            {
+                EmailPessoa1 = "p1@teste.com",
+                ResetCodePessoa1 = "111111",
+                ResetCodeExpiresAtPessoa1 = DateTime.UtcNow.AddMinutes(10),
+                EmailPessoa2 = "p2@teste.com",
+                ResetCodePessoa2 = "222222",
+                ResetCodeExpiresAtPessoa2 = DateTime.UtcNow.AddMinutes(10)
+            }
+        };
+
+        var mockCollection = SetupMockCollection(new List<Usuario> { casal });
+        _contextMock.Setup(c => c.Usuarios).Returns(mockCollection.Object);
+
+        var mismatched = await _service.ObterCasalPorCodigo("p1@teste.com", "222222");
+        var matched = await _service.ObterCasalPorCodigo("p2@teste.com", "222222");
+
+        Assert.Null(mismatched);
+        Assert.NotNull(matched);
+        Assert.Equal("casal-1", matched.Id);
     }
 }

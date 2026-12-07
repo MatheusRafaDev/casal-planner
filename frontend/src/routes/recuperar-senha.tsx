@@ -6,9 +6,11 @@ import { BRAND_CONFIG } from "@/design-system";
 
 export const Route = createFileRoute("/recuperar-senha")({
   validateSearch: (search: Record<string, unknown>): { email?: string; step?: 1 | 2 | 3 } => {
+    const rawStep = Number(search.step);
+    const step: 1 | 2 | 3 = rawStep === 2 ? 2 : rawStep === 3 ? 3 : 1;
     return {
-      email: search.email as string | undefined,
-      step: search.step ? (Number(search.step) as 1 | 2 | 3) : 1,
+      email: typeof search.email === "string" ? search.email : undefined,
+      step,
     };
   },
   head: () => ({

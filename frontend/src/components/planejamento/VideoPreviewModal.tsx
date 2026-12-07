@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Film,
@@ -50,25 +50,33 @@ export function VideoPreviewModal({
 }: VideoPreviewModalProps) {
   const [activeVideo, setActiveVideo] = useState<VideoPreview | null>(null);
   const [inputUrl, setInputUrl] = useState("");
+  const userSelectedRef = useRef(false);
 
   useEffect(() => {
-    if (isOpen) {
-      setInputUrl(initialVideoUrl || "");
-      if (initialVideoUrl) {
-        // Carrega preview imediato no cliente para zero latência
-        const instant = resolverVideoUrlLocal(initialVideoUrl, productName);
-        if (instant) {
-          setActiveVideo(instant);
-        }
-        pesquisaPrecosService.obterPreviewVideo(initialVideoUrl, productName).then((prev) => {
-          if (prev) {
+    if (!isOpen) return;
+    userSelectedRef.current = false;
+    let cancelled = false;
+    setInputUrl(initialVideoUrl || "");
+    if (initialVideoUrl) {
+      // Carrega preview imediato no cliente para zero latência
+      const instant = resolverVideoUrlLocal(initialVideoUrl, productName);
+      if (instant) {
+        setActiveVideo(instant);
+      }
+      pesquisaPrecosService
+        .obterPreviewVideo(initialVideoUrl, productName)
+        .then((prev) => {
+          if (!cancelled && !userSelectedRef.current && prev) {
             setActiveVideo(prev);
           }
-        });
-      } else {
-        setActiveVideo(null);
-      }
+        })
+        .catch(() => {});
+    } else {
+      setActiveVideo(null);
     }
+    return () => {
+      cancelled = true;
+    };
   }, [isOpen, productName, initialVideoUrl]);
 
   const { data: videos = [], isLoading, isFetching } = useQuery({
@@ -80,7 +88,7 @@ export function VideoPreviewModal({
 
   // Se a lista de vídeos mudar ou trocar de produto, seleciona o melhor vídeo da nova lista
   useEffect(() => {
-    if (videos.length > 0 && !initialVideoUrl) {
+    if (videos.length > 0 && !initialVideoUrl && !userSelectedRef.current) {
       setActiveVideo(videos[0]);
     }
   }, [videos, initialVideoUrl, productName]);
@@ -93,6 +101,7 @@ export function VideoPreviewModal({
     }
     const resolved = resolverVideoUrlLocal(raw, productName || "Demonstração do produto");
     if (resolved) {
+      userSelectedRef.current = true;
       setActiveVideo(resolved);
       toast.success("Vídeo carregado com sucesso!");
     } else {
@@ -217,7 +226,10 @@ export function VideoPreviewModal({
                     <button
                       key={v.id}
                       type="button"
-                      onClick={() => setActiveVideo(v)}
+                      onClick={() => {
+                        userSelectedRef.current = true;
+                        setActiveVideo(v);
+                      }}
                       className={cn(
                         "w-full text-left p-2.5 rounded-xl border transition-all flex items-center gap-3 cursor-pointer",
                         isSelected

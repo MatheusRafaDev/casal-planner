@@ -107,6 +107,7 @@ export function ItemFormModal({
   const [imageError, setImageError] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [buscandoVideoAuto, setBuscandoVideoAuto] = useState(false);
+  const [fotoPreviewUrl, setFotoPreviewUrl] = useState<string | null>(null);
   const userRemovedVideoRef = useRef(false);
   const ultimaBuscaVideoNomeRef = useRef("");
   const nomeOriginalDoVideoRef = useRef("");
@@ -138,9 +139,19 @@ export function ItemFormModal({
   };
 
   useEffect(() => {
+    if (!form.fotoFile) {
+      setFotoPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(form.fotoFile);
+    setFotoPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [form.fotoFile]);
+
+  useEffect(() => {
     if (open) {
+      isSubmittingRef.current = false;
       userRemovedVideoRef.current = false;
-      setShowManualVideoInput(false);
       ultimaBuscaVideoNomeRef.current = "";
 
       if (item) {
@@ -201,8 +212,8 @@ export function ItemFormModal({
     const nomeAtual = form.nome.trim();
 
     if (nomeAtual.length < 3) {
-      if (nomeOriginalDoVideoRef.current && form.videoUrl) {
-        setForm((prev) => ({ ...prev, videoUrl: "", videoThumbnail: "" }));
+      if (nomeOriginalDoVideoRef.current) {
+        setForm((prev) => (prev.videoUrl ? { ...prev, videoUrl: "", videoThumbnail: "" } : prev));
         nomeOriginalDoVideoRef.current = "";
       }
       return;
@@ -215,7 +226,6 @@ export function ItemFormModal({
       // O produto mudou! Desvincula o vídeo antigo e autoriza nova busca
       setForm((prev) => ({ ...prev, videoUrl: "", videoThumbnail: "" }));
       userRemovedVideoRef.current = false;
-      setShowManualVideoInput(false);
       nomeOriginalDoVideoRef.current = nomeAtual;
       ultimaBuscaVideoNomeRef.current = "";
     } else if (!nomeOriginalDoVideoRef.current) {
@@ -243,11 +253,13 @@ export function ItemFormModal({
 
     ultimaBuscaVideoNomeRef.current = nomeAtual;
     setBuscandoVideoAuto(true);
+    let cancelled = false;
 
     const timer = setTimeout(() => {
       pesquisaPrecosService
         .buscarVideoAutomatico(nomeAtual)
         .then((video) => {
+          if (cancelled) return;
           setBuscandoVideoAuto(false);
           if (video && !userRemovedVideoRef.current) {
             setForm((prev) => {
@@ -265,11 +277,14 @@ export function ItemFormModal({
           }
         })
         .catch(() => {
-          setBuscandoVideoAuto(false);
+          if (!cancelled) setBuscandoVideoAuto(false);
         });
     }, 350);
 
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [open, form.nome, form.videoUrl]);
 
   const isSubmittingRef = useRef(false);
@@ -302,8 +317,14 @@ export function ItemFormModal({
     e.preventDefault();
     if (isSubmittingRef.current || mutation.isPending) return;
     if (!form.nome.trim()) return toast.error("Informe o nome");
+    if (!form.categoriaId) return toast.error("Selecione um cômodo");
+    if (!Number.isFinite(form.quantidade) || form.quantidade < 1) {
+      return toast.error("A quantidade deve ser de pelo menos 1 unidade");
+    }
+    if (form.origem === "comprado" && (!Number.isFinite(form.preco) || form.preco <= 0)) {
+      return toast.error("Informe um preço maior que R$ 0,00");
+    }
 
-    isSubmittingRef.current = true;
     const payload = { ...form };
     if (!isEdit && !payload.idempotencyKey) {
       payload.idempotencyKey = `modal-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
@@ -322,6 +343,8 @@ export function ItemFormModal({
       payload.clearDivisaoPagamento = true;
       delete payload.divisaoPagamento;
     }
+
+    isSubmittingRef.current = true;
 
     if (payload.responsavelId === null) {
       payload.clearResponsavelId = true;
@@ -453,14 +476,14 @@ export function ItemFormModal({
                       }}
                     />
 
-                    {form.fotoFile ? (
+                    {form.fotoFile && fotoPreviewUrl ? (
                       <>
                         <div
                           className="absolute inset-0 bg-cover bg-center opacity-30 blur-xl scale-125"
-                          style={{ backgroundImage: `url(${URL.createObjectURL(form.fotoFile)})` }}
+                          style={{ backgroundImage: `url(${fotoPreviewUrl})` }}
                         />
                         <img
-                          src={URL.createObjectURL(form.fotoFile)}
+                          src={fotoPreviewUrl}
                           alt=""
                           className="relative h-full w-full object-contain p-2"
                         />
@@ -663,7 +686,6 @@ export function ItemFormModal({
                           userRemovedVideoRef.current = true;
                           set("videoUrl", "");
                           set("videoThumbnail", "");
-                          setShowManualVideoInput(false);
                           toast.info("Vídeo removido. Salve o item para confirmar.");
                         }}
                         className="h-7 px-2 text-xs font-bold text-destructive hover:bg-destructive/10 gap-1 cursor-pointer"
@@ -800,8 +822,14 @@ export function ItemFormModal({
                       <Input
                         type="number"
                         min="1"
-                        value={form.quantidade}
-                        onChange={(e) => set("quantidade", Number(e.target.value))}
+                        value={form.quantidade || ""}
+                        onChange={(e) => {
+                          const v = parseInt(e.target.value, 10);
+                          set("quantidade", Number.isNaN(v) ? 0 : v);
+                        }}
+                        onBlur={() => {
+                          if (!form.quantidade || form.quantidade < 1) set("quantidade", 1);
+                        }}
                         className="h-10 text-base font-bold bg-background [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                       />
                     </div>
@@ -1114,9 +1142,11 @@ export function ItemFormModal({
                               setDividir(true);
                               set("responsavelId", null);
                               const total = form.preco * form.quantidade;
+                              const p1Val = Math.round((total / 2) * 100) / 100;
+                              const p2Val = Math.round((total - p1Val) * 100) / 100;
                               set("divisaoPagamento", {
-                                valorPessoa1: total / 2,
-                                valorPessoa2: total / 2,
+                                valorPessoa1: p1Val,
+                                valorPessoa2: p2Val,
                               });
                             } else if (v === "conjunto") {
                               setDividir(false);
@@ -1212,12 +1242,15 @@ export function ItemFormModal({
                                 variant="outline"
                                 size="sm"
                                 className="h-6 px-2 text-[10px] bg-background"
-                                onClick={() =>
+                                onClick={() => {
+                                  const total = form.preco * form.quantidade;
+                                  const p1Val = Math.round((total / 2) * 100) / 100;
+                                  const p2Val = Math.round((total - p1Val) * 100) / 100;
                                   set("divisaoPagamento", {
-                                    valorPessoa1: (form.preco * form.quantidade) / 2,
-                                    valorPessoa2: (form.preco * form.quantidade) / 2,
-                                  })
-                                }
+                                    valorPessoa1: p1Val,
+                                    valorPessoa2: p2Val,
+                                  });
+                                }}
                               >
                                 50/50
                               </Button>
@@ -1276,8 +1309,16 @@ export function ItemFormModal({
         productName={form.nome}
         initialVideoUrl={form.videoUrl}
         onSelectVideo={(videoUrl, thumb) => {
-          set("videoUrl", videoUrl);
-          if (thumb) set("videoThumbnail", thumb);
+          if (!videoUrl) {
+            userRemovedVideoRef.current = true;
+            set("videoUrl", "");
+            set("videoThumbnail", "");
+          } else {
+            userRemovedVideoRef.current = false;
+            nomeOriginalDoVideoRef.current = form.nome.trim();
+            set("videoUrl", videoUrl);
+            set("videoThumbnail", thumb || "");
+          }
         }}
       />
     </>

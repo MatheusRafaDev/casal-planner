@@ -67,8 +67,13 @@ export function LoginForm({ returnUrl }: { returnUrl?: string }) {
   const navigate = useNavigate();
   const emailInputRef = useRef<HTMLInputElement>(null);
   const senhaInputRef = useRef<HTMLInputElement>(null);
+  const googleCallbackRef = useRef<(response: { credential: string }) => void>(() => {});
 
   const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
+
+  useEffect(() => {
+    googleCallbackRef.current = handleGoogleCredential;
+  });
 
   useEffect(() => {
     if (!googleClientId) return;
@@ -84,7 +89,7 @@ export function LoginForm({ returnUrl }: { returnUrl?: string }) {
         if (!googleInitialized) {
           window.google.accounts.id.initialize({
             client_id: googleClientId,
-            callback: handleGoogleCredential,
+            callback: (resp) => googleCallbackRef.current(resp),
           });
           googleInitialized = true;
         }
@@ -127,7 +132,6 @@ export function LoginForm({ returnUrl }: { returnUrl?: string }) {
       canceled = true;
       if (timeoutId) window.clearTimeout(timeoutId);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [googleClientId]);
 
   async function handleGoogleCredential(response: { credential: string }) {

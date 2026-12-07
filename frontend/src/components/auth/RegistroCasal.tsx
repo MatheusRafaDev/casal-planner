@@ -18,9 +18,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { usuarioService } from "@/services/usuario";
-import { ApiError } from "@/lib/api";
-import { useAuth } from "@/lib/auth-context";
-import { maskDate, brToIsoDate } from "@/lib/formatters";
+import { ApiError, resetSessionExpired } from "@/lib/api";
+import { normalizarUsuario, useAuth } from "@/lib/auth-context";
+import { maskDate, brToIsoDate, validarSenhaForte } from "@/lib/formatters";
 import { CurrencyInput } from "@/components/ui/currency-input";
 import { cn } from "@/lib/utils";
 
@@ -40,7 +40,7 @@ const emptyPessoa = (): PessoaForm => ({
 
 export function RegistroCasal() {
   const navigate = useNavigate();
-  const { refresh } = useAuth();
+  const { setUsuario, refresh } = useAuth();
   const [etapa, setEtapa] = useState<1 | 2>(1);
   const [p1, setP1] = useState(emptyPessoa());
   const [p2, setP2] = useState(emptyPessoa());
@@ -59,8 +59,9 @@ export function RegistroCasal() {
       toast.error("Informe um e-mail válido para o 1º parceiro");
       return;
     }
-    if (!p1.senha || p1.senha.length < 6) {
-      toast.error("A senha deve ter no mínimo 6 caracteres");
+    const erroSenhaP1 = validarSenhaForte(p1.senha);
+    if (erroSenhaP1) {
+      toast.error(`1º parceiro: ${erroSenhaP1}`);
       return;
     }
     setEtapa(2);
@@ -75,10 +76,22 @@ export function RegistroCasal() {
       toast.error("Preencha todos os dados obrigatórios do 1º parceiro");
       return;
     }
+    const erroSenhaP1 = validarSenhaForte(p1.senha);
+    if (erroSenhaP1) {
+      setEtapa(1);
+      toast.error(`1º parceiro: ${erroSenhaP1}`);
+      return;
+    }
 
     if (!p2.nome.trim() || !p2.email.trim() || !p2.senha) {
       setEtapa(2);
       toast.error("Preencha todos os dados obrigatórios do 2º parceiro");
+      return;
+    }
+    const erroSenhaP2 = validarSenhaForte(p2.senha);
+    if (erroSenhaP2) {
+      setEtapa(2);
+      toast.error(`2º parceiro: ${erroSenhaP2}`);
       return;
     }
 
@@ -118,13 +131,18 @@ export function RegistroCasal() {
         dataNascimento: isoDate,
       });
 
-      await usuarioService.registrarCasal({
+      resetSessionExpired();
+      const res = await usuarioService.registrarCasal({
         pessoa1: map(p1, dataP1),
         pessoa2: map(p2, dataP2),
         metaGlobalEnxoval: metaGlobal ? Number(metaGlobal) : undefined,
       });
 
-      await refresh();
+      if (res?.usuario) {
+        setUsuario(normalizarUsuario(res.usuario));
+      } else {
+        await refresh();
+      }
       toast.success("Conta do casal criada com sucesso!");
       navigate({ to: "/inicio" });
     } catch (err) {
@@ -157,7 +175,7 @@ export function RegistroCasal() {
               p1Valido ? "bg-emerald-600" : "bg-emerald-600/50",
             )}
           />
-
+          <span className="truncate">1. {p1.nome ? p1.nome.split(" ")[0] : "Você (P1)"}</span>
           {p1Valido && <Check className="w-3 h-3 text-emerald-600 ml-auto shrink-0" />}
         </button>
 
@@ -219,9 +237,9 @@ export function RegistroCasal() {
                 <Input
                   type={mostrarSenhaP1 ? "text" : "password"}
                   required
-                  minLength={6}
+                  minLength={8}
                   className="pl-9 pr-9 h-10 text-sm"
-                  placeholder="Mín. 6 dígitos"
+                  placeholder="Mín. 8 (Aa, 1, @)"
                   value={p1.senha}
                   onChange={(e) => setP1({ ...p1, senha: e.target.value })}
                 />
@@ -302,9 +320,9 @@ export function RegistroCasal() {
                 <Input
                   type={mostrarSenhaP2 ? "text" : "password"}
                   required
-                  minLength={6}
+                  minLength={8}
                   className="pl-9 pr-9 h-10 text-sm"
-                  placeholder="Mín. 6 dígitos"
+                  placeholder="Mín. 8 (Aa, 1, @)"
                   value={p2.senha}
                   onChange={(e) => setP2({ ...p2, senha: e.target.value })}
                 />

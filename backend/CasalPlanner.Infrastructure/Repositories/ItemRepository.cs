@@ -7,6 +7,7 @@ using MongoDB.Driver;
 using MongoDB.Bson;
 using System;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
 namespace CasalPlanner.Infrastructure.Repositories
@@ -30,6 +31,9 @@ namespace CasalPlanner.Infrastructure.Repositories
 
         public async Task<(List<Item> Items, long TotalCount)> GetPaginatedAsync(string usuarioId, string? categoriaId, string? busca, string? status, string? pagamento, int? responsavelId, int page, int pageSize)
         {
+            page = Math.Max(1, page);
+            pageSize = Math.Clamp(pageSize, 1, 100);
+
             var builder = Builders<Item>.Filter;
             var filter = builder.Eq(i => i.UsuarioId, usuarioId);
 
@@ -38,9 +42,9 @@ namespace CasalPlanner.Infrastructure.Repositories
 
             if (!string.IsNullOrEmpty(busca))
             {
-                var buscaLower = busca.ToLower();
-                var buscaFilter = builder.Regex(i => i.Nome, new MongoDB.Bson.BsonRegularExpression(buscaLower, "i")) |
-                                  builder.Regex(i => i.Marca, new MongoDB.Bson.BsonRegularExpression(buscaLower, "i"));
+                var buscaEscaped = Regex.Escape(busca.Trim());
+                var buscaFilter = builder.Regex(i => i.Nome, new MongoDB.Bson.BsonRegularExpression(buscaEscaped, "i")) |
+                                  builder.Regex(i => i.Marca, new MongoDB.Bson.BsonRegularExpression(buscaEscaped, "i"));
                 filter &= buscaFilter;
             }
 
@@ -273,6 +277,8 @@ namespace CasalPlanner.Infrastructure.Repositories
                     { "Pagamento", 1 },
                     { "Comprado", 1 },
                     { "Quantidade", 1 },
+                    { "ResponsavelId", 1 },
+                    { "DivisaoPagamento", 1 },
                     { "ValorTotal", new BsonDocument("$multiply", new BsonArray { new BsonDocument("$convert", new BsonDocument { { "input", "$Preco" }, { "to", "double" }, { "onError", 0.0 }, { "onNull", 0.0 } }), new BsonDocument("$convert", new BsonDocument { { "input", "$Quantidade" }, { "to", "double" }, { "onError", 1.0 }, { "onNull", 1.0 } }) }) },
                     { "IsMesAtual", new BsonDocument("$and", new BsonArray { new BsonDocument("$gte", new BsonArray { new BsonDocument("$ifNull", new BsonArray { "$DataCompra", "$CreatedAt" }), new BsonDateTime(inicioMesAtual) }), new BsonDocument("$lt", new BsonArray { new BsonDocument("$ifNull", new BsonArray { "$DataCompra", "$CreatedAt" }), new BsonDateTime(inicioProximoMes) }) }) },
                     { "IsMesPassado", new BsonDocument("$and", new BsonArray { new BsonDocument("$gte", new BsonArray { new BsonDocument("$ifNull", new BsonArray { "$DataCompra", "$CreatedAt" }), new BsonDateTime(inicioMesPassado) }), new BsonDocument("$lt", new BsonArray { new BsonDocument("$ifNull", new BsonArray { "$DataCompra", "$CreatedAt" }), new BsonDateTime(inicioMesAtual) }) }) },

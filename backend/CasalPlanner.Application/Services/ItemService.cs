@@ -61,11 +61,13 @@ namespace CasalPlanner.Application.Services
             {
                 await _cacheService.SetAsync(cacheKey, itens, TimeSpan.FromHours(24));
             }
-            return itens;
+            return itens ?? new List<Item>();
         }
 
         public async Task<PagedResult<Item>> GetItensPaginated(string usuarioId, string? categoriaId, string? busca, string? status, string? pagamento, int? responsavelId, int page, int pageSize)
         {
+            page = Math.Max(1, page);
+            pageSize = Math.Clamp(pageSize, 1, 100);
             var (items, totalCount) = await _itemRepository.GetPaginatedAsync(usuarioId, categoriaId, busca, status, pagamento, responsavelId, page, pageSize);
 
             return new PagedResult<Item>
@@ -122,19 +124,20 @@ namespace CasalPlanner.Application.Services
             if (dto.DivisaoPagamento != null)
             {
                 var soma = dto.DivisaoPagamento.ValorPessoa1 + dto.DivisaoPagamento.ValorPessoa2;
-                if (soma != (dto.Preco * dto.Quantidade))
+                if (Math.Abs(soma - (dto.Preco * dto.Quantidade)) > 0.01m)
                 {
                     throw new ArgumentException("A soma da divisão de pagamento deve ser igual ao valor total do item (Preço x Quantidade).");
                 }
             }
 
+            var nomeFinal = dto.Nome ?? string.Empty;
             var linkProdutoFinal = dto.LinkProduto ?? string.Empty;
             if (!string.IsNullOrEmpty(linkProdutoFinal) && (linkProdutoFinal.Contains("google.com") || linkProdutoFinal.Contains("serpapi")))
             {
                 try
                 {
-                    _logger.LogInformation("Resolvendo link direto com Scrape.do antes de salvar: {Produto} / {Loja}", dto.Nome, dto.Loja);
-                    var resolvedLink = await _scrapeDoService.GetDirectStoreLinkAsync(dto.Nome, dto.Loja ?? "", linkProdutoFinal);
+                    _logger.LogInformation("Resolvendo link direto com Scrape.do antes de salvar: {Produto} / {Loja}", nomeFinal, dto.Loja);
+                    var resolvedLink = await _scrapeDoService.GetDirectStoreLinkAsync(nomeFinal, dto.Loja ?? "", linkProdutoFinal);
                     if (!string.IsNullOrEmpty(resolvedLink) && resolvedLink != linkProdutoFinal)
                     {
                         linkProdutoFinal = resolvedLink;
@@ -143,14 +146,14 @@ namespace CasalPlanner.Application.Services
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogWarning(ex, "Falha ao resolver link com Scrape.do para {Produto}", dto.Nome);
+                    _logger.LogWarning(ex, "Falha ao resolver link com Scrape.do para {Produto}", nomeFinal);
                 }
             }
 
             var item = new Item
             {
                 IdempotencyKey = key,
-                Nome = dto.Nome,
+                Nome = nomeFinal,
                 Marca = dto.Marca ?? string.Empty,
                 Preco = dto.Preco,
                 Quantidade = dto.Quantidade,
@@ -216,7 +219,7 @@ namespace CasalPlanner.Application.Services
             if (usuario != null && usuario.IsCasal)
             {
                 int currentPessoaId = (usuario.CasalInfo?.EmailPessoa2 == emailAutenticado) ? 2 : 1;
-                var itemNome = item.Nome;
+                var itemNome = item.Nome ?? string.Empty;
                 await NotificarParceiroAsync(
                     usuario, 
                     currentPessoaId, 
@@ -245,7 +248,7 @@ namespace CasalPlanner.Application.Services
                 var precoFinal = dto.Preco ?? itemAtual.Preco;
                 var qtdFinal = dto.Quantidade ?? itemAtual.Quantidade;
                 var soma = dto.DivisaoPagamento.ValorPessoa1 + dto.DivisaoPagamento.ValorPessoa2;
-                if (soma != (precoFinal * qtdFinal))
+                if (Math.Abs(soma - (precoFinal * qtdFinal)) > 0.01m)
                 {
                     throw new ArgumentException("A soma da divisão de pagamento deve ser igual ao valor total do item (Preço x Quantidade).");
                 }

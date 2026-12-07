@@ -19,13 +19,20 @@ public class MongoDbContext
     {
         var mongoSettings = MongoClientSettings.FromConnectionString(settings.Value.ConnectionString);
 
-        // Fix for Windows Schannel SSL error (0x80090304): A autoridade de segurança local não pode ser contatada
-        // This bypasses certificate validation issues caused by Windows LSASS/Schannel in development environments
-        mongoSettings.SslSettings = new SslSettings
+        var isDevelopment = string.Equals(
+            Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT"),
+            "Development",
+            StringComparison.OrdinalIgnoreCase);
+
+        if (isDevelopment)
         {
-            EnabledSslProtocols = System.Security.Authentication.SslProtocols.Tls12,
-            ServerCertificateValidationCallback = (sender, certificate, chain, sslPolicyErrors) => true
-        };
+            // Fix for Windows Schannel SSL error (0x80090304) somente em desenvolvimento local
+            mongoSettings.SslSettings = new SslSettings
+            {
+                EnabledSslProtocols = System.Security.Authentication.SslProtocols.Tls12,
+                ServerCertificateValidationCallback = (sender, certificate, chain, sslPolicyErrors) => true
+            };
+        }
 
         var client = new MongoClient(mongoSettings);
         _database = client.GetDatabase(settings.Value.DatabaseName);
@@ -154,6 +161,62 @@ public class MongoDbContext
         };
 
         await _categorias.InsertManyAsync(categorias);
+    }
+
+    public async Task CriarCategoriasPadraoParaUsuarioAsync(string usuarioId)
+    {
+        if (string.IsNullOrWhiteSpace(usuarioId)) return;
+
+        var categoriasPadrao = new List<Categoria>
+        {
+            new() {
+                Nome = "Cozinha",
+                Bg = "#2F7D5B",
+                Icon = "Utensils",
+                IsPadrao = true,
+                UsuarioId = usuarioId,
+                Ordem = 0,
+                CreatedAt = DateTime.UtcNow
+            },
+            new() {
+                Nome = "Sala",
+                Bg = "#C85A32",
+                Icon = "Armchair",
+                IsPadrao = true,
+                UsuarioId = usuarioId,
+                Ordem = 1,
+                CreatedAt = DateTime.UtcNow
+            },
+            new() {
+                Nome = "Quarto",
+                Bg = "#386877",
+                Icon = "BedDouble",
+                IsPadrao = true,
+                UsuarioId = usuarioId,
+                Ordem = 2,
+                CreatedAt = DateTime.UtcNow
+            },
+            new() {
+                Nome = "Banheiro",
+                Bg = "#4A7C59",
+                Icon = "Bath",
+                IsPadrao = true,
+                UsuarioId = usuarioId,
+                Ordem = 3,
+                CreatedAt = DateTime.UtcNow
+            },
+            new() {
+                Nome = "Lavanderia",
+                Bg = "#D49B2A",
+                Icon = "Droplet",
+                IsPadrao = true,
+                UsuarioId = usuarioId,
+                Ordem = 4,
+                CreatedAt = DateTime.UtcNow
+            }
+        };
+
+        await _categorias.InsertManyAsync(categoriasPadrao);
     }
 
     private async Task CriarItensIniciais(Usuario casal)

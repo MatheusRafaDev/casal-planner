@@ -67,20 +67,17 @@ export function WidgetDiaMudanca() {
 
   // Sincroniza dados com o usuário autenticado
   useEffect(() => {
-    if (usuario) {
-      if (usuario.dataMudanca) {
-        setDataMudancaInput(usuario.dataMudanca.split("T")[0]);
-      }
-      if (usuario.cidadeMudanca) {
-        setCidadeBusca(usuario.cidadeMudanca);
-      }
-      if (usuario.latitudeMudanca && usuario.longitudeMudanca) {
-        setCidadeSelecionada({
-          nome: usuario.cidadeMudanca || "Local selecionado",
-          latitude: usuario.latitudeMudanca,
-          longitude: usuario.longitudeMudanca,
-        });
-      }
+    if (!usuario) return;
+    setDataMudancaInput(usuario.dataMudanca ? usuario.dataMudanca.split("T")[0] : "");
+    setCidadeBusca(usuario.cidadeMudanca ?? "");
+    if (usuario.latitudeMudanca && usuario.longitudeMudanca) {
+      setCidadeSelecionada({
+        nome: usuario.cidadeMudanca || "Local selecionado",
+        latitude: usuario.latitudeMudanca,
+        longitude: usuario.longitudeMudanca,
+      });
+    } else {
+      setCidadeSelecionada(null);
     }
   }, [usuario]);
 
@@ -117,7 +114,15 @@ export function WidgetDiaMudanca() {
   });
 
   const salvarMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (opts?: { limpar?: boolean } | void) => {
+      if (opts && opts.limpar) {
+        return await usuarioService.atualizarDataMudanca({
+          dataMudanca: null,
+          cidadeMudanca: null,
+          latitudeMudanca: null,
+          longitudeMudanca: null,
+        });
+      }
       return await usuarioService.atualizarDataMudanca({
         dataMudanca: dataMudancaInput || null,
         cidadeMudanca: cidadeSelecionada?.nome || (dataMudancaInput ? cidadeBusca : null),
@@ -512,7 +517,7 @@ export function WidgetDiaMudanca() {
                   setDataMudancaInput("");
                   setCidadeBusca("");
                   setCidadeSelecionada(null);
-                  salvarMutation.mutate();
+                  salvarMutation.mutate({ limpar: true });
                 }}
                 disabled={salvarMutation.isPending}
               >

@@ -120,6 +120,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     ],
     scripts: [
       {
+        id: "google-client-script",
         src: "https://accounts.google.com/gsi/client",
         async: true,
         defer: true,
@@ -174,13 +175,6 @@ function RootComponent() {
   }, []);
 
   useEffect(() => {
-    if (import.meta.env.DEV) {
-      if (!sessionStorage.getItem("app_initialized")) {
-        clearAppData();
-        sessionStorage.setItem("app_initialized", "true");
-      }
-    }
-
     // Capturar erro de lazy loading do Vite (ex: Vercel deployou novos chunks e o PWA tentou buscar os antigos)
     const handlePreloadError = (e: Event) => {
       e.preventDefault();

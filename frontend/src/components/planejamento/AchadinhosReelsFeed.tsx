@@ -562,7 +562,7 @@ export function AchadinhosReelsFeed({
             type="button"
             size="lg"
             onClick={handleAdicionar}
-            disabled={isAdding}
+            disabled={isAdding || isJaAdicionado}
             className={cn(
               "w-full h-11 text-xs sm:text-sm font-extrabold gap-2 rounded-xl shadow-xl transition-all cursor-pointer active:scale-95",
               isJaAdicionado

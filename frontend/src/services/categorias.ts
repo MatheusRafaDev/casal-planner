@@ -14,7 +14,12 @@ export const categoriasService = {
   listar: () => api<Categoria[]>("/api/categorias"),
   criar: (dto: CategoriaInputDTO) =>
     api<Categoria>("/api/categorias", { method: "POST", body: dto }),
-  atualizar: (id: string, dto: Partial<CategoriaInputDTO>) =>
-    api<Categoria>(`/api/categorias/${id}`, { method: "PUT", body: dto }),
+  atualizar: async (id: string, dto: Partial<CategoriaInputDTO>): Promise<Categoria> => {
+    const res = await api<Categoria | { categoria: Categoria }>(`/api/categorias/${id}`, {
+      method: "PUT",
+      body: dto,
+    });
+    return "categoria" in res ? res.categoria : res;
+  },
   excluir: (id: string) => api(`/api/categorias/${id}`, { method: "DELETE" }),
 };

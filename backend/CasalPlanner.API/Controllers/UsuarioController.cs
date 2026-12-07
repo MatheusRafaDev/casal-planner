@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using CasalPlanner.Domain.Entities;
 using CasalPlanner.Application.DTOs;
+using CasalPlanner.Application.Helpers;
 using CasalPlanner.Application.Interfaces;
 using CasalPlanner.Infrastructure.Services;
 using CasalPlanner.Infrastructure.Persistence;
@@ -22,6 +23,7 @@ public class UsuarioController : ControllerBase
     private readonly IEmailService _emailService;
     private readonly IWebHostEnvironment _environment;
     private readonly CasalPlanner.Application.Interfaces.ICacheService _cacheService;
+    private readonly CloudinaryService _cloudinaryService;
 
     public UsuarioController(
         IAuthService authService,
@@ -29,7 +31,8 @@ public class UsuarioController : ControllerBase
         MongoDbContext context,
         IWebHostEnvironment environment,
         IEmailService emailService,
-        CasalPlanner.Application.Interfaces.ICacheService cacheService)
+        CasalPlanner.Application.Interfaces.ICacheService cacheService,
+        CloudinaryService cloudinaryService)
     {
         _authService = authService;
         _logger = logger;
@@ -37,6 +40,16 @@ public class UsuarioController : ControllerBase
         _environment = environment;
         _emailService = emailService;
         _cacheService = cacheService;
+        _cloudinaryService = cloudinaryService;
+    }
+
+    private void ClearAuthCookies()
+    {
+        var sameSite = _environment.IsDevelopment() ? SameSiteMode.Lax : SameSiteMode.None;
+        var secure = !_environment.IsDevelopment();
+        Response.Cookies.Delete("cp_token", new CookieOptions { HttpOnly = true, Secure = secure, SameSite = sameSite, Path = "/" });
+        Response.Cookies.Delete("cp_has_session", new CookieOptions { HttpOnly = false, Secure = secure, SameSite = sameSite, Path = "/" });
+        Response.Cookies.Delete("cp_refresh_token", new CookieOptions { HttpOnly = true, Secure = secure, SameSite = sameSite, Path = "/api/auth" });
     }
 
     private void SetAuthCookies(string token, string refreshToken, bool isMobile)
@@ -66,55 +79,8 @@ public class UsuarioController : ControllerBase
             ?? string.Empty;
     }
 
-    private async Task CriarCategoriasPadrao(string usuarioId)
-    {
-        var categoriasPadrao = new List<Categoria>
-        {
-            new() {
-                Nome = "Cozinha",
-                Bg = "#2F7D5B",
-                Icon = "Utensils",
-                IsPadrao = true,
-                UsuarioId = usuarioId,
-                CreatedAt = DateTime.UtcNow
-            },
-            new() {
-                Nome = "Sala",
-                Bg = "#C85A32",
-                Icon = "Armchair",
-                IsPadrao = true,
-                UsuarioId = usuarioId,
-                CreatedAt = DateTime.UtcNow
-            },
-            new() {
-                Nome = "Quarto",
-                Bg = "#386877",
-                Icon = "BedDouble",
-                IsPadrao = true,
-                UsuarioId = usuarioId,
-                CreatedAt = DateTime.UtcNow
-            },
-            new() {
-                Nome = "Banheiro",
-                Bg = "#4A7C59",
-                Icon = "Bath",
-                IsPadrao = true,
-                UsuarioId = usuarioId,
-                CreatedAt = DateTime.UtcNow
-            },
-            new() {
-                Nome = "Lavanderia",
-                Bg = "#D49B2A",
-                Icon = "Droplet",
-                IsPadrao = true,
-                UsuarioId = usuarioId,
-                CreatedAt = DateTime.UtcNow
-            }
-        };
-
-        await _context.Categorias.InsertManyAsync(categoriasPadrao);
-
-    }
+    private Task CriarCategoriasPadrao(string usuarioId) =>
+        _context.CriarCategoriasPadraoParaUsuarioAsync(usuarioId);
 
     // ========== ENDPOINTS PÚBLICOS (REGISTRO) ==========
 
@@ -262,13 +228,17 @@ public class UsuarioController : ControllerBase
         if (!string.IsNullOrWhiteSpace(dto.NomeCompletoPessoa1))
             updates.Add(update.Set(u => u.CasalInfo!.NomeCompletoPessoa1, dto.NomeCompletoPessoa1));
 
-        if (dto.DataNascimentoPessoa1.HasValue)
+        if (dto.RemoverDataNascimentoPessoa1)
+            updates.Add(update.Set(u => u.CasalInfo!.DataNascimentoPessoa1, (DateTime?)null));
+        else if (dto.DataNascimentoPessoa1.HasValue)
             updates.Add(update.Set(u => u.CasalInfo!.DataNascimentoPessoa1, dto.DataNascimentoPessoa1.Value));
 
         if (!string.IsNullOrWhiteSpace(dto.NomeCompletoPessoa2))
             updates.Add(update.Set(u => u.CasalInfo!.NomeCompletoPessoa2, dto.NomeCompletoPessoa2));
 
-        if (dto.DataNascimentoPessoa2.HasValue)
+        if (dto.RemoverDataNascimentoPessoa2)
+            updates.Add(update.Set(u => u.CasalInfo!.DataNascimentoPessoa2, (DateTime?)null));
+        else if (dto.DataNascimentoPessoa2.HasValue)
             updates.Add(update.Set(u => u.CasalInfo!.DataNascimentoPessoa2, dto.DataNascimentoPessoa2.Value));
 
         updates.Add(update.Set(u => u.CasalInfo!.UpdatedAt, DateTime.UtcNow));
@@ -279,6 +249,7 @@ public class UsuarioController : ControllerBase
                 u => u.Id == id,
                 update.Combine(updates)
             );
+            await _cacheService.InvalidateUsuarioCacheAsync(id);
         }
 
         var usuarioAtualizado = await _context.Usuarios
@@ -288,29 +259,8 @@ public class UsuarioController : ControllerBase
         if (usuarioAtualizado == null)
             return NotFound();
 
-        // Safely access CasalInfo for the response
-        var casalInfo = usuarioAtualizado.CasalInfo;
-
-        return Ok(new
-        {
-            usuarioAtualizado.Id,
-            usuarioAtualizado.NomeCompleto,
-            usuarioAtualizado.Email,
-            usuarioAtualizado.TipoConta,
-            usuarioAtualizado.IsCasal,
-            usuarioAtualizado.ModoEscuro,
-            CasalInfo = new
-            {
-                NomeCompletoPessoa1 = casalInfo?.NomeCompletoPessoa1 ?? "",
-                EmailPessoa1 = casalInfo?.EmailPessoa1 ?? "",
-                DataNascimentoPessoa1 = casalInfo?.DataNascimentoPessoa1?.ToString("yyyy-MM-dd"),
-                NomeCompletoPessoa2 = casalInfo?.NomeCompletoPessoa2 ?? "",
-                EmailPessoa2 = casalInfo?.EmailPessoa2 ?? "",
-                DataNascimentoPessoa2 = casalInfo?.DataNascimentoPessoa2?.ToString("yyyy-MM-dd"),
-                CreatedAt = casalInfo?.CreatedAt,
-                UpdatedAt = casalInfo?.UpdatedAt
-            }
-        });
+        var pessoaLogada = User.FindFirst("PessoaLogada")?.Value;
+        return Ok(UsuarioMapper.MapearCasal(usuarioAtualizado, pessoaLogada));
 
     }
 
@@ -348,11 +298,17 @@ public class UsuarioController : ControllerBase
 
         if (usuario != null)
         {
+            if (string.IsNullOrEmpty(usuario.SenhaHash))
+                return BadRequest(new { message = "Esta conta usa login via Google e não possui senha cadastrada. Use 'Recuperar senha' para definir uma senha." });
+
             if (!BCrypt.Net.BCrypt.Verify(dto.SenhaAtual, usuario.SenhaHash))
                 return BadRequest(new { message = "Senha atual incorreta" });
 
             var novaSenhaHash = BCrypt.Net.BCrypt.HashPassword(dto.NovaSenha);
-            var update = Builders<Usuario>.Update.Set(u => u.SenhaHash, novaSenhaHash);
+            var update = Builders<Usuario>.Update
+                .Set(u => u.SenhaHash, novaSenhaHash)
+                .Set(u => u.RefreshToken, null)
+                .Set(u => u.RefreshTokenExpiraEm, null);
             await _context.Usuarios.UpdateOneAsync(u => u.Id == usuario.Id, update);
 
             // Enviar email de aviso
@@ -366,25 +322,37 @@ public class UsuarioController : ControllerBase
         if (usuarioCasal?.CasalInfo == null)
             return NotFound();
 
-        if (usuarioCasal.CasalInfo.EmailPessoa1 == emailAutenticado)
+        if (string.Equals(usuarioCasal.CasalInfo.EmailPessoa1, emailAutenticado, StringComparison.OrdinalIgnoreCase))
         {
+            if (string.IsNullOrEmpty(usuarioCasal.CasalInfo.SenhaHashPessoa1))
+                return BadRequest(new { message = "Esta conta usa login via Google e não possui senha cadastrada." });
+
             if (!BCrypt.Net.BCrypt.Verify(dto.SenhaAtual, usuarioCasal.CasalInfo.SenhaHashPessoa1))
                 return BadRequest(new { message = "Senha atual incorreta" });
 
             var novaSenhaHash = BCrypt.Net.BCrypt.HashPassword(dto.NovaSenha);
-            var update = Builders<Usuario>.Update.Set(u => u.CasalInfo!.SenhaHashPessoa1, novaSenhaHash);
+            var update = Builders<Usuario>.Update
+                .Set(u => u.CasalInfo!.SenhaHashPessoa1, novaSenhaHash)
+                .Set(u => u.CasalInfo!.RefreshTokenPessoa1, null)
+                .Set(u => u.CasalInfo!.RefreshTokenExpiraEmPessoa1, null);
             await _context.Usuarios.UpdateOneAsync(u => u.Id == usuarioCasal.Id, update);
 
             // Enviar email de aviso para a pessoa que alterou
             await _emailService.EnviarAvisoSenhaAlterada(usuarioCasal.CasalInfo.EmailPessoa1, usuarioCasal.CasalInfo.NomeCompletoPessoa1 ?? "Usuário");
         }
-        else if (usuarioCasal.CasalInfo.EmailPessoa2 == emailAutenticado)
+        else if (string.Equals(usuarioCasal.CasalInfo.EmailPessoa2, emailAutenticado, StringComparison.OrdinalIgnoreCase))
         {
+            if (string.IsNullOrEmpty(usuarioCasal.CasalInfo.SenhaHashPessoa2))
+                return BadRequest(new { message = "Esta conta usa login via Google e não possui senha cadastrada." });
+
             if (!BCrypt.Net.BCrypt.Verify(dto.SenhaAtual, usuarioCasal.CasalInfo.SenhaHashPessoa2))
                 return BadRequest(new { message = "Senha atual incorreta" });
 
             var novaSenhaHash = BCrypt.Net.BCrypt.HashPassword(dto.NovaSenha);
-            var update = Builders<Usuario>.Update.Set(u => u.CasalInfo!.SenhaHashPessoa2, novaSenhaHash);
+            var update = Builders<Usuario>.Update
+                .Set(u => u.CasalInfo!.SenhaHashPessoa2, novaSenhaHash)
+                .Set(u => u.CasalInfo!.RefreshTokenPessoa2, null)
+                .Set(u => u.CasalInfo!.RefreshTokenExpiraEmPessoa2, null);
             await _context.Usuarios.UpdateOneAsync(u => u.Id == usuarioCasal.Id, update);
 
             // Enviar email de aviso para a pessoa que alterou
@@ -434,8 +402,10 @@ public class UsuarioController : ControllerBase
         usuario = await _context.Usuarios.Find(u => u.Id == usuarioId).FirstOrDefaultAsync();
         
         string? emailAutenticado = GetUsuarioEmailAutenticado();
+        var pessoaLogada = User.FindFirst("PessoaLogada")?.Value
+            ?? (string.Equals(usuario!.CasalInfo?.EmailPessoa2, emailAutenticado, StringComparison.OrdinalIgnoreCase) ? "pessoa2" : "pessoa1");
         var usuarioMapeado = usuario!.IsCasal
-            ? UsuarioMapper.MapearCasal(usuario, emailAutenticado)
+            ? UsuarioMapper.MapearCasal(usuario, pessoaLogada)
             : UsuarioMapper.MapearIndividual(usuario);
 
         return Ok(new
@@ -469,7 +439,9 @@ public class UsuarioController : ControllerBase
             if (!string.IsNullOrWhiteSpace(dto.NomeCompleto))
                 updates.Add(update.Set(u => u.NomeCompleto, dto.NomeCompleto));
 
-            if (dto.DataNascimento.HasValue)
+            if (dto.RemoverDataNascimento)
+                updates.Add(update.Set(u => u.DataNascimento, (DateTime?)null));
+            else if (dto.DataNascimento.HasValue)
                 updates.Add(update.Set(u => u.DataNascimento, dto.DataNascimento.Value));
         }
 
@@ -488,15 +460,15 @@ public class UsuarioController : ControllerBase
         if (dto.LongitudeMudanca.HasValue)
             updates.Add(update.Set(u => u.LongitudeMudanca, dto.LongitudeMudanca.Value));
 
-        if (!updates.Any())
-            return Ok(new { message = "Nenhum campo para atualizar" });
+        if (updates.Any())
+        {
+            await _context.Usuarios.UpdateOneAsync(
+                u => u.Id == usuarioId,
+                update.Combine(updates)
+            );
 
-        await _context.Usuarios.UpdateOneAsync(
-            u => u.Id == usuarioId,
-            update.Combine(updates)
-        );
-
-        await _cacheService.InvalidateUsuarioCacheAsync(usuarioId);
+            await _cacheService.InvalidateUsuarioCacheAsync(usuarioId);
+        }
 
         var usuarioAtualizado = await _context.Usuarios
             .Find(u => u.Id == usuarioId)
@@ -588,16 +560,30 @@ public class UsuarioController : ControllerBase
         var isCasal = usuario.IsCasal;
         var casalInfo = usuario.CasalInfo;
 
-        // Deletar itens e categorias do usuário antes de deletar o usuário
+        // Limpar imagens no Cloudinary antes de excluir os itens
+        var publicIds = await _context.Itens
+            .Find(i => i.UsuarioId == id && i.FotoPublicId != null && i.FotoPublicId != "")
+            .Project(i => i.FotoPublicId!)
+            .ToListAsync();
+        foreach (var publicId in publicIds)
+        {
+            await _cloudinaryService.DeleteImageAsync(publicId);
+        }
+
+        // Deletar itens, categorias e registros de preço do usuário antes de deletar o usuário
         await Task.WhenAll(
             _context.Itens.DeleteManyAsync(i => i.UsuarioId == id),
-            _context.Categorias.DeleteManyAsync(c => c.UsuarioId == id)
+            _context.Categorias.DeleteManyAsync(c => c.UsuarioId == id),
+            _context.RegistrosPreco.DeleteManyAsync(r => r.UsuarioId == id)
         );
 
         var result = await _context.Usuarios.DeleteOneAsync(u => u.Id == id);
 
         if (result.DeletedCount == 0)
             return NotFound();
+
+        await _cacheService.InvalidateUsuarioCacheAsync(id);
+        ClearAuthCookies();
 
         // ENVIAR EMAIL DE CONFIRMAÇÃO DE EXCLUSÃO (ASSÍNCRONO, NÃO BLOQUEIA A RESPOSTA)
         {
@@ -645,9 +631,19 @@ public class UsuarioController : ControllerBase
         if (usuario.TipoConta == TipoConta.Casal)
             return BadRequest(new { message = "Esta conta já é uma conta de casal" });
 
-        // Verificar se o email do parceiro já está cadastrado
+        var emailParceiroNormalizado = (dto.EmailParceiro ?? string.Empty).Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(emailParceiroNormalizado))
+            return BadRequest(new { message = "Informe um e-mail válido para o parceiro" });
+
+        if (string.Equals(usuario.Email?.Trim(), emailParceiroNormalizado, StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new { message = "Você não pode convidar o próprio e-mail" });
+
+        // Verificar se o email do parceiro já está cadastrado em conta casal
         var parceiroExistente = await _context.Usuarios
-            .Find(u => u.Email == dto.EmailParceiro)
+            .Find(u => u.Email == emailParceiroNormalizado ||
+                      (u.CasalInfo != null &&
+                       (u.CasalInfo.EmailPessoa1 == emailParceiroNormalizado ||
+                        u.CasalInfo.EmailPessoa2 == emailParceiroNormalizado)))
             .FirstOrDefaultAsync();
         
         if (parceiroExistente != null && parceiroExistente.TipoConta == TipoConta.Casal)
@@ -660,7 +656,7 @@ public class UsuarioController : ControllerBase
         // Salvar convite no usuário
         var update = Builders<Usuario>.Update
             .Set(u => u.ConviteParceiroToken, token)
-            .Set(u => u.ConviteParceiroEmail, dto.EmailParceiro)
+            .Set(u => u.ConviteParceiroEmail, emailParceiroNormalizado)
             .Set(u => u.ConviteParceiroExpiraEm, expiraEm);
 
         await _context.Usuarios.UpdateOneAsync(u => u.Id == usuarioId, update);
@@ -674,7 +670,7 @@ public class UsuarioController : ControllerBase
         try
         {
             var enviado = await _emailService.EnviarEmailConviteParceiro(
-                dto.EmailParceiro,
+                emailParceiroNormalizado,
                 usuario.NomeCompleto ?? "Um usuário",
                 linkApp,
                 expiraEm);
@@ -761,6 +757,9 @@ public class UsuarioController : ControllerBase
         if (inviter == null)
             return NotFound(new { message = "Convite não encontrado" });
 
+        if (inviter.Id == invitedUser.Id)
+            return BadRequest(new { message = "Você não pode aceitar o próprio convite." });
+
         if (inviter.ConviteParceiroExpiraEm < DateTime.UtcNow)
             return BadRequest(new { message = "Convite expirado" });
 
@@ -770,6 +769,9 @@ public class UsuarioController : ControllerBase
         var emailParceiro = inviter.ConviteParceiroEmail;
         if (string.IsNullOrEmpty(emailParceiro))
             return BadRequest(new { message = "Email do parceiro não encontrado no convite" });
+
+        if (!string.Equals(invitedUser.Email?.Trim(), emailParceiro.Trim(), StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new { message = "Este convite foi enviado para outro endereço de e-mail." });
 
         // Criar estrutura de casal com os dados de B (invitedUser)
         var casalInfo = new CasalInfo
@@ -788,10 +790,13 @@ public class UsuarioController : ControllerBase
             UpdatedAt = DateTime.UtcNow
         };
 
-        // Atualizar inviter
+        // Atualizar inviter (limpa Email individual para que Login busque por CasalInfo)
         var updateInviter = Builders<Usuario>.Update
             .Set(u => u.TipoConta, TipoConta.Casal)
             .Set(u => u.IsCasal, true)
+            .Set(u => u.Email, string.Empty)
+            .Set(u => u.RefreshToken, null)
+            .Set(u => u.RefreshTokenExpiraEm, null)
             .Set(u => u.CasalInfo, casalInfo)
             .Set(u => u.ConviteParceiroToken, null)
             .Set(u => u.ConviteParceiroEmail, null)
@@ -802,6 +807,11 @@ public class UsuarioController : ControllerBase
         // Migrar dados se solicitado
         if (dto.MigrarDados)
         {
+            var updateCats = Builders<Categoria>.Update
+                .Set(c => c.UsuarioId, inviter.Id)
+                .Set(c => c.IsPadrao, false);
+            await _context.Categorias.UpdateManyAsync(c => c.UsuarioId == invitedUser.Id, updateCats);
+
             var updateItems = Builders<Item>.Update.Set(i => i.UsuarioId, inviter.Id);
             await _context.Itens.UpdateManyAsync(i => i.UsuarioId == invitedUser.Id, updateItems);
 
@@ -811,6 +821,8 @@ public class UsuarioController : ControllerBase
 
         // Deletar a conta antiga de B
         await _context.Usuarios.DeleteOneAsync(u => u.Id == invitedUser.Id);
+        await _cacheService.InvalidateUsuarioCacheAsync(inviter.Id!);
+        await _cacheService.InvalidateUsuarioCacheAsync(invitedUser.Id!);
 
         // Gerar novo token para B (agora como pessoa2 na conta de A)
         var updatedInviter = await _context.Usuarios.Find(u => u.Id == inviter.Id).FirstOrDefaultAsync();
@@ -844,6 +856,9 @@ public class UsuarioController : ControllerBase
     {
         var uid = GetUsuarioId();
         if (string.IsNullOrEmpty(uid)) return Unauthorized();
+
+        if (!await UrlSecurityHelper.IsSafePublicHttpUrlAsync(dto.Endpoint, requireHttps: true))
+            return BadRequest(new { message = "Endpoint de notificação push inválido." });
 
         var usuario = await _authService.ObterUsuarioPorId(uid);
         if (usuario == null) return NotFound();

@@ -1,4 +1,4 @@
-﻿namespace CasalPlanner.Infrastructure.Helpers;
+namespace CasalPlanner.Infrastructure.Helpers;
 
 public static class StoreAndBrandHelper
 {
@@ -64,7 +64,7 @@ public static class StoreAndBrandHelper
     {
         "usado", "semi-novo", "semi novo", "seminovo", "recondicionado",
         "refurbished", "open box", "como novo", "bom estado", "excelente estado",
-        "segunda m├úo", "segunda mao", "c/ avaria", "avariado"
+        "segunda mão", "segunda mao", "c/ avaria", "avariado"
     };
 
     private static readonly Dictionary<string, string> BrandDomainMap = new(StringComparer.OrdinalIgnoreCase)
@@ -79,7 +79,7 @@ public static class StoreAndBrandHelper
         { "razer", "razer.com" }, { "hyperx", "hyperxgaming.com" }, { "corsair", "corsair.com" }, { "intel", "intel.com" },
         { "amd", "amd.com" }, { "nvidia", "nvidia.com" }, { "wd", "westerndigital.com" }, { "seagate", "seagate.com" },
         { "kingston", "kingston.com" }, { "brastemp", "brastemp.com.br" }, { "consul", "consul.com.br" },
-        { "arno", "arno.com.br" }, { "philco", "philco.com.br" }, { "brit├ónia", "britania.com.br" },
+        { "arno", "arno.com.br" }, { "philco", "philco.com.br" }, { "britânia", "britania.com.br" },
         { "oster", "oster.com.br" }, { "midea", "midea.com/br" }, { "tcl", "tcl.com/br" }, { "aoc", "aoc.com/br" },
         { "walita", "walita.com.br" }, { "black+decker", "blackanddecker.com.br" }, { "fischer", "fischer.com.br" },
         { "suggar", "suggar.com.br" }, { "mueller", "mueller.ind.br" }, { "dako", "dako.com.br" },

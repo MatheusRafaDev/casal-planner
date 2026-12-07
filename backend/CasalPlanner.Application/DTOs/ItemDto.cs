@@ -18,7 +18,7 @@ namespace CasalPlanner.Application.DTOs
         public string? Marca { get; set; }
 
         [Required(ErrorMessage = "Preço é obrigatório")]
-        [Range(0.01, double.MaxValue, ErrorMessage = "Preço deve ser maior que zero")]
+        [Range(0, double.MaxValue, ErrorMessage = "Preço não pode ser negativo")]
         public decimal Preco { get; set; }
 
         [Range(1, int.MaxValue, ErrorMessage = "Quantidade deve ser maior que zero")]
@@ -69,7 +69,7 @@ namespace CasalPlanner.Application.DTOs
         public string? Nome { get; set; }
         public string? Marca { get; set; }
 
-        [Range(0.01, double.MaxValue, ErrorMessage = "Preço deve ser maior que zero")]
+        [Range(0, double.MaxValue, ErrorMessage = "Preço não pode ser negativo")]
         public decimal? Preco { get; set; }
 
         [Range(1, int.MaxValue, ErrorMessage = "Quantidade deve ser maior que zero")]

@@ -41,7 +41,7 @@ public class ScrapeDoService : IScrapeDoService
             
             // Usando DuckDuckGo Lite via Scrape.do para encontrar o link oficial
             var targetUrl = "https://html.duckduckgo.com/html/?q=" + Uri.EscapeDataString(query);
-            var proxyUrl = $"http://api.scrape.do/?token={token}&url={Uri.EscapeDataString(targetUrl)}";
+            var proxyUrl = $"https://api.scrape.do/?token={token}&url={Uri.EscapeDataString(targetUrl)}";
 
             var response = await _httpClient.GetAsync(proxyUrl);
             if (!response.IsSuccessStatusCode)

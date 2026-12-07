@@ -22,6 +22,10 @@ export function BarcodeScannerModal({
   const [buscando, setBuscando] = useState(false);
   const [codigoManual, setCodigoManual] = useState("");
   const scannerRef = useRef<Html5Qrcode | null>(null);
+  const onProdutoDetectadoRef = useRef(onProdutoDetectado);
+  const onOpenChangeRef = useRef(onOpenChange);
+  onProdutoDetectadoRef.current = onProdutoDetectado;
+  onOpenChangeRef.current = onOpenChange;
   const readerElementId = "barcode-scanner-viewport";
 
   const pararScanner = useCallback(async () => {
@@ -54,8 +58,8 @@ export function BarcodeScannerModal({
               : `Código lido: ${codigo}`,
             { id: "barcode-lookup" },
           );
-          onProdutoDetectado(info);
-          onOpenChange(false);
+          onProdutoDetectadoRef.current(info);
+          onOpenChangeRef.current(false);
         } else {
           toast.error("Produto não encontrado na base de dados.", { id: "barcode-lookup" });
         }
@@ -65,7 +69,7 @@ export function BarcodeScannerModal({
         setBuscando(false);
       }
     },
-    [onOpenChange, onProdutoDetectado, pararScanner],
+    [pararScanner],
   );
 
   useEffect(() => {
@@ -111,6 +115,10 @@ export function BarcodeScannerModal({
             // Callback contínuo de frame sem código (ignorar)
           },
         );
+        if (!isMounted && html5QrCode.isScanning) {
+          await html5QrCode.stop().catch(() => {});
+          html5QrCode.clear();
+        }
       } catch (err) {
         console.warn("Não foi possível iniciar câmera:", err);
       } finally {
